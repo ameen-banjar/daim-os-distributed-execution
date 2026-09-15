@@ -87,7 +87,7 @@ Paper 1 of this programme:
 - Paper 1 artifact: https://github.com/ameen-banjar/daim-os-packetin-artifact
   (DOI: https://doi.org/10.5281/zenodo.21855229)
 - Paper 1 manuscript: "Reconstructing the DAIM-OS Table-and-Signal Control
-  Path" — under review, *Computer Networks*, manuscript COMNET-S-26-07153.
+  Path" — under review, *Computer Networks*, manuscript COMNET-D-26-05698.
 - DAIM-OS specification: https://github.com/ameen-banjar/DAIM-OS
   (DOI: https://doi.org/10.5281/zenodo.21426560)
 
