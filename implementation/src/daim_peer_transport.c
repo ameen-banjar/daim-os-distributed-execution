@@ -38,10 +38,10 @@
 struct connection {
     int fd;
     int active;
-    /* Set only after this connection's handshake AND snapshot exchange
-       both complete (run_connection). disseminate() must gate on this, not
-       just active: active becomes true the instant the socket is accepted,
-       well before the peer is ready to receive steady-state messages. */
+    /* Set once this connection's HELLO handshake completes, before the
+       snapshot exchange (run_connection explains why). disseminate() must
+       gate on this, not just active: active becomes true the instant the
+       socket is accepted, before the peer has identified itself. */
     int ready;
     uint64_t peer_node_id;
     pthread_mutex_t send_lock;
@@ -536,6 +536,20 @@ static void run_connection(struct daim_peer_transport *t, int fd, int is_outboun
     }
     fire_lifecycle(t, "connected", conn->peer_node_id, (uint64_t)is_outbound);
 
+    /* Eligible for live updates from here on, BEFORE the snapshot exchange
+       (v1.4.0). This side's table copy for the peer's snapshot request is
+       taken inside exchange_snapshots(), i.e. after this point, so every
+       local learn is either already in that copy (learned before `ready`
+       was set) or sent live (disseminate() sees `ready`). The peer queues
+       live updates that arrive mid-exchange (exchange_snapshots()'s
+       deferred queue) and applies them after its snapshot, and the
+       (epoch, sequence) rules reject any duplicate the overlap produces.
+       Setting `ready` only after the exchange, as before, left a window in
+       which a learn made after the copy was in neither path. */
+    pthread_mutex_lock(&t->lock);
+    conn->ready = 1;
+    pthread_mutex_unlock(&t->lock);
+
     {
         int applied = exchange_snapshots(t, conn);
         if (applied < 0) {
@@ -545,10 +559,6 @@ static void run_connection(struct daim_peer_transport *t, int fd, int is_outboun
         }
         fire_lifecycle(t, "snapshot_received", conn->peer_node_id, (uint64_t)applied);
     }
-
-    pthread_mutex_lock(&t->lock);
-    conn->ready = 1;
-    pthread_mutex_unlock(&t->lock);
 
     for (;;) {
         uint8_t payload[DAIM_PEER_MAX_PAYLOAD_SIZE];
@@ -811,10 +821,10 @@ int daim_peer_transport_disseminate(struct daim_peer_transport *t, const struct 
     pthread_mutex_lock(&t->lock);
     for (i = 0; i < MAX_CONNECTIONS; ++i) {
         /* ready, not just active: active is set the instant a socket is
-           accepted, before HELLO/snapshot exchange even start (see struct
-           connection's comment). Sending to a connection that isn't ready
-           yet is exactly the race that used to let a live update arrive
-           mid-snapshot-exchange and get silently dropped there. */
+           accepted, before HELLO even starts (see struct connection's
+           comment). ready is set after HELLO and before the snapshot
+           exchange; a live update that reaches the peer mid-exchange is
+           queued there, not dropped. */
         if (t->conns[i].active && t->conns[i].ready) {
             snapshot[snapshot_count++] = &t->conns[i];
         }

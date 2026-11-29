@@ -30,6 +30,7 @@
 #define TRANSPORT_B_PORT 19101
 #define TRANSPORT_C_PORT 19102
 #define TRANSPORT_D_PORT 19103
+#define TRANSPORT_E_PORT 19104
 
 struct event_log {
     pthread_mutex_t lock;
@@ -373,6 +374,79 @@ int main(void)
         assert(stats_d.active_connections == 0);
 
         daim_peer_transport_destroy(td);
+    }
+
+    /* Snapshot-to-ready window (external audit, 2026-11-29). A local learn
+       that happens after this node has copied its table for a peer's
+       snapshot request, but before this side's own snapshot exchange has
+       finished, must still reach that peer. Before v1.4.0 the connection
+       became eligible for live updates only after the whole exchange, so
+       such a learn was in neither the snapshot nor the live stream. The raw
+       peer below holds the transport in exactly that window: it requests
+       and fully receives the snapshot, but does not yet send its own
+       STATE_SNAPSHOT_END. */
+    {
+        struct daim_peer_transport *te;
+        struct sockaddr_in addr;
+        int fd, got_update = 0;
+        struct timeval rcv_timeout = {2, 0};
+        struct daim_peer_header hdr;
+        uint8_t payload[DAIM_PEER_MAX_PAYLOAD_SIZE];
+        const uint8_t window_mac[MAC_ADDR_LEN] = {0x02, 0x77, 0x00, 0x00, 0x00, 0x01};
+        struct daim_host_location learned;
+
+        te = daim_peer_transport_create(5, 1, TRANSPORT_E_PORT, &cb_a);
+        assert(te != NULL);
+
+        fd = socket(AF_INET, SOCK_STREAM, 0);
+        assert(fd >= 0);
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rcv_timeout, sizeof(rcv_timeout));
+        memset(&addr, 0, sizeof(addr));
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(TRANSPORT_E_PORT);
+        inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+        assert(connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+
+        assert(raw_recv_frame(fd, &hdr, payload, sizeof(payload)) == 0);
+        assert(hdr.message_type == DAIM_PEER_MSG_HELLO);
+        assert(raw_send_frame(fd, DAIM_PEER_MSG_HELLO, 998, payload, 8) == 0);
+
+        /* te's own snapshot request to us; leave it unanswered for now. */
+        assert(raw_recv_frame(fd, &hdr, payload, sizeof(payload)) == 0);
+        assert(hdr.message_type == DAIM_PEER_MSG_STATE_SNAPSHOT_REQUEST);
+
+        /* Ask te for its snapshot and read it to the end: te's table copy
+           for this peer is now taken. */
+        assert(raw_send_frame(fd, DAIM_PEER_MSG_STATE_SNAPSHOT_REQUEST, 998, NULL, 0) == 0);
+        for (;;) {
+            assert(raw_recv_frame(fd, &hdr, payload, sizeof(payload)) == 0);
+            if (hdr.message_type == DAIM_PEER_MSG_STATE_SNAPSHOT_END) {
+                break;
+            }
+        }
+
+        /* A local learn inside the window, disseminated as the learning
+           application does. */
+        assert(daim_host_learn_local(window_mac, 505, 7) != 0);
+        assert(daim_host_lookup(window_mac, &learned) == 1);
+        assert(daim_peer_transport_disseminate(te, &learned) == 1);
+
+        /* The peer must receive it as a live update. */
+        while (raw_recv_frame(fd, &hdr, payload, sizeof(payload)) == 0) {
+            struct daim_host_location got;
+            if (hdr.message_type == DAIM_PEER_MSG_HOST_LOCATION_UPDATE &&
+                daim_peer_decode_host_location(payload, hdr.payload_length, &got) == 0 &&
+                memcmp(got.mac, window_mac, MAC_ADDR_LEN) == 0 &&
+                got.sequence == learned.sequence) {
+                got_update = 1;
+                break;
+            }
+        }
+        assert(got_update);
+
+        assert(raw_send_frame(fd, DAIM_PEER_MSG_STATE_SNAPSHOT_END, 998, NULL, 0) == 0);
+        close(fd);
+        daim_peer_transport_destroy(te);
     }
 
     return 0;

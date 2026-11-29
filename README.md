@@ -12,6 +12,34 @@ related work on autonomous link recovery, cross-environment reproducibility,
 policy-conflict resolution, and intent assurance are separate, independent
 contributions with their own artifacts, not included here.
 
+## v1.4.0 (2026-11-30): transport window fixed; every campaign re-run
+
+The same external audit found a window in the peer transport (defect 9 in the paper). A node took
+the table copy for a peer's snapshot request inside the snapshot exchange, but marked the
+connection `ready` (eligible for live updates) only after the whole exchange. A local learn
+between the two reached that peer neither in the snapshot nor live.
+
+- Fix (`implementation/src/daim_peer_transport.c`, `run_connection()`): `ready` is set right
+  after the HELLO handshake, under the transport lock, before `exchange_snapshots()`. A learn
+  before the copy is in the copy; a learn after it is sent live; an overlap is rejected as a
+  duplicate. The peer's deferred queue (defects 6 and 7) handles live updates that arrive during
+  its own exchange.
+- Test: `implementation/tests/test_peer_transport.c`, "snapshot-to-ready window". A raw peer
+  completes HELLO, reads the full snapshot, and withholds its own end marker; the node then learns
+  a host, which must reach the peer live. It fails on v1.3.1 and passes on v1.4.0. `make check`,
+  ThreadSanitizer, and ASan/UBSan pass in the Linux VM.
+- Re-run (P2-1), pre-specified and frozen before execution
+  (`protocols/P2_1_POSTFIX_CONFIRMATION_PROTOCOL.md`): `network/run_p21_postfix.sh` runs G1-G6
+  and G8 (30), G9 (30), G7 (30 per size), and the netem campaign (240) with unchanged harness
+  code. Run record: `results/network/distributed/p21_postfix/run_20261129T202953Z/`; results
+  note: `results/network/distributed/p21_postfix/P2_1_RESULTS.md`. Every gate passed in every
+  repetition. One netem prediction (P2, latency excess at most 1.0 ms) failed at d = 50 ms
+  (1.24-1.27 ms), and P3 failed there again, as expected.
+- `analysis/figure3_g7_scaling.py` regenerates Figure 3 and Table 6 from a G7 summary
+  (`python3 analysis/figure3_g7_scaling.py results/network/distributed/scaling_summary_g7_20260813T051346Z.json out`).
+  `analysis/g9_final_state_time.py` computes the G9 final-state time of Table 4
+  (`python3 analysis/g9_final_state_time.py results/network/distributed/g9/campaign_20261109T071843Z`).
+
 ## v1.3.1 (2026-11-29): G5/G8 ping check corrected and re-run; frozen protocols added
 
 An external audit found that the unrelated-traffic check in G5 and G8
@@ -126,7 +154,7 @@ A second, independent code-level review of `v1.1.0` found and fixed two more rea
    are the same instant. The corrected campaign shows no plateau at all —
    convergence time grows smoothly and monotonically across N=2..32.
 
-Both are narrated in full in the paper's Section 6.10. All G7 evidence in
+Both are narrated in full in the paper's Section 6.6 and its supplementary material (S4, S5). All G7 evidence in
 `results/` was re-generated after both fixes (G1–G6/G8 were also re-run to
 confirm no regression from the queue-overflow fix); pre-v1.2.0 evidence
 remains on the `v1.1.0` and `v1.0.0` releases/tags.
@@ -156,7 +184,7 @@ fixed two further real defects, on top of the four `v1.0.0` already reported:
    instead of dropping it.
 
 Both are narrated in full, with the exact code paths and fixes, in the
-paper's Sections 6.8–6.9. All G1/G6/G7/G8 evidence in `results/` was
+paper's Section 6.6 and its supplementary material (S3, S4). All G1/G6/G7/G8 evidence in `results/` was
 re-generated after both fixes; the pre-fix v1.0.0 evidence is not included
 here (it remains on the `v1.0.0` release/tag for anyone who wants it).
 
@@ -222,6 +250,9 @@ Paper 1's artifact as an explicit baseline (`daim_bridge_controller.py`,
     — reused unmodified from Paper 1's artifact; `campaign_single_core.py`
     imports `run_trial` from `packetin_latency_breakdown.py` directly rather
     than reimplementing its nanosecond-precision Packet-In timing capture.
+- `analysis/` — `figure3_g7_scaling.py` (Figure 3 and Table 6) and
+  `g9_final_state_time.py` (G9 final-state time, Table 4).
+- `protocols/` — the pre-specified protocols with their freeze commits.
 - `environment/` — the Lima/QEMU VM manifest and provisioning script.
   `daim-lab-qemu.yaml` reflects the **final** allocation (6 vCPU/10 GiB) the
   reported campaign results used; the paper's Section 6.6 documents that an
@@ -235,14 +266,14 @@ Paper 1's artifact as an explicit baseline (`daim_bridge_controller.py`,
   **SUPERSEDED / PRE-FIX** at the top and kept only as a historical
   record — they were never regenerated across the `v1.1.0`/`v1.2.0` fix
   rounds, so their numbers do not match the paper. **The paper's own
-  Tables 1–4 and Sections 6.2–6.5, 6.10 are the current results**, drawn
+  Tables 2–9 and Sections 6.2–6.7 are the current results**, drawn
   directly from the latest timestamped files below, not from either
   narrative report. Per-run `raw_events*.jsonl` (gzip-compressed above
   2 MB -- `gunzip` or `zcat` before use), `gate_results*.json`,
   `campaign_*.json`, `scaling_summary*.{json,csv}`, and `manifest_*.json`
   files with SHA-256 checksums of their companion outputs. Failed
-  repetitions (including the pre-fix 29/30 campaign run Section 6.7 of the
-  paper discusses) are retained, not deleted.
+  repetitions (including the pre-fix 29/30 campaign run that Sections 6.3 and
+  6.6 of the paper discuss) are retained, not deleted.
 
 ## Reproducing the results
 
