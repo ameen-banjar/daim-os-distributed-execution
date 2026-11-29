@@ -1,0 +1,1281 @@
+{
+  "delay_ms": 20,
+  "loss_pct": 1,
+  "tc_setup": [
+    {
+      "cmd": "tc qdisc add dev lo root handle 1: prio bands 4 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1",
+      "rc": 0,
+      "out": "",
+      "err": ""
+    },
+    {
+      "cmd": "tc qdisc add dev lo parent 1:4 handle 40: netem delay 20ms loss random 1%",
+      "rc": 0,
+      "out": "",
+      "err": ""
+    },
+    {
+      "cmd": "tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip protocol 6 0xff match ip dport 16800 0xfff8 flowid 1:4",
+      "rc": 0,
+      "out": "",
+      "err": ""
+    },
+    {
+      "cmd": "tc filter add dev lo parent 1: protocol ip prio 2 u32 match ip protocol 6 0xff match ip sport 16800 0xfff8 flowid 1:4",
+      "rc": 0,
+      "out": "",
+      "err": ""
+    }
+  ],
+  "tc_stats": "qdisc prio 1: root refcnt 2 bands 4 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1\n Sent 183074 bytes 1472 pkt (dropped 10, overlimits 0 requeues 0) \n backlog 716b 5p requeues 0\nqdisc netem 40: parent 1:4 limit 1000 delay 20ms loss 1%\n Sent 87204 bytes 816 pkt (dropped 10, overlimits 0 requeues 0) \n backlog 716b 5p requeues 0\n",
+  "tc_filters": "filter parent 1: protocol ip pref 1 u32 chain 0 \nfilter parent 1: protocol ip pref 1 u32 chain 0 fh 800: ht divisor 1 \nfilter parent 1: protocol ip pref 1 u32 chain 0 fh 800::800 order 2048 key ht 800 bkt 0 *flowid 1:4 not_in_hw \n  match 00060000/00ff0000 at 8\n  match 000041a0/0000fff8 at 20\nfilter parent 1: protocol ip pref 2 u32 chain 0 \nfilter parent 1: protocol ip pref 2 u32 chain 0 fh 801: ht divisor 1 \nfilter parent 1: protocol ip pref 2 u32 chain 0 fh 801::800 order 2048 key ht 801 bkt 0 *flowid 1:4 not_in_hw \n  match 00060000/00ff0000 at 8\n  match 41a00000/fff80000 at 20\n",
+  "G1": {
+    "gate": "G1",
+    "description": "valid update propagates between 4 independent processes",
+    "pass": true,
+    "n_repetitions_sent": 100,
+    "n_apply_events_observed": 301,
+    "samples": [
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 47.897676
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.302897
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.637721
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.149527
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.339105
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.184818
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.208903
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.331483
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.135654
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.333649
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.15807
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.385232
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.18253
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.110823
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.129782
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.329484
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.166113
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.137742
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.27582
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.268904
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.170698
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.092993
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.172449
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.217989
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.130035
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.306613
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.267239
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.083161
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.251532
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.160369
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.253866
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.160869
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.206618
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 21.500416
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.214786
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.196745
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.432489
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.195911
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.121122
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.085375
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.181123
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.420199
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.422366
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.168831
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.169414
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.487574
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.140917
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.122876
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.15875
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.172332
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.175709
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.230791
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.32558
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.191334
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.172543
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.103878
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.297208
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.106421
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.154795
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.23321
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.195544
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.255834
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.176338
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.207795
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.17988
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.21992
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.171213
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.222005
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.450624
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 23.211717
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 22.068914
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.126091
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.088717
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.166883
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.124717
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.21334
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.344921
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.168175
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.292713
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.582457
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.10047
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.092596
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.093471
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.259925
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 242.375337
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 68.026588
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.509503
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.109846
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.217552
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 23.99212
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 21.72614
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.380008
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.167555
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 21.618351
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.242845
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 247.7127
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 60.761956
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.176016
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.180515
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.340344
+      },
+      {
+        "observing_node": 1,
+        "propagation_latency_ms": 20.139892
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 23.790801
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.199692
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.234941
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.167735
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.137696
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.142779
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.086405
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.082281
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.107822
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.138281
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.13024
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.065741
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.116449
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.254944
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.152864
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.124242
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.350318
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.287653
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 175.089755
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 60.77763
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 41.231832
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.174532
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.14566
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.182825
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.113368
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.125327
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.264865
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 260.174059
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 63.156993
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.195451
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.230117
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 21.60233
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.153954
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.154538
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.396865
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.155954
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.094414
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 243.029776
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 60.202001
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.152123
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.334077
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.181414
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.158415
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.432701
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.179374
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.187624
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.10421
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.130583
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.249582
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.224458
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.193459
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.125211
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.153793
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.349496
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.259376
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.179336
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.063922
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.205002
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.226084
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.296791
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.22042
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.158838
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.111715
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.206879
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.108173
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.095217
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.120591
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 107.788056
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 69.321827
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.185339
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.076592
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.124801
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.133384
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.123468
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.37717
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.099593
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.482041
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.366921
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.139677
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.424378
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.159427
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.365338
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 21.558099
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.268634
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.133055
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.215094
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.381631
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 24.248988
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 21.58731
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.266178
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.114307
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 21.511437
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.132681
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.160472
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.151015
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.245597
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.213056
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.403384
+      },
+      {
+        "observing_node": 2,
+        "propagation_latency_ms": 20.207348
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 27.571904
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.277273
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.598473
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.112945
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.360729
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.143694
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.151071
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.237985
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.106238
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.089197
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.134571
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.33815
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.130323
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.089824
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.168614
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.326025
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.125906
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.074077
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.312736
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.118533
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.143657
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.082326
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.104118
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.146199
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.066912
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.136618
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.096369
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.068036
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.20345
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.094121
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.416195
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.132828
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.164494
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 21.552206
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.176537
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.209328
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.375699
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.175704
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 241.006863
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 60.250374
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.109041
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.32591
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.311994
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.160164
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.071709
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.376369
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.100585
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.148666
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.194249
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.223664
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.203916
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.116127
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.183292
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.089587
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.115794
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.091045
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.319124
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.150337
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.084089
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.167295
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.144878
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.256625
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.302168
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.183796
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.137881
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.293585
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.142172
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.133299
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.22388
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 23.158802
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 22.045831
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.216172
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.131049
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.100468
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.070385
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.097802
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.328879
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.158759
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.213257
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.232216
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.123178
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.152052
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.084513
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.279632
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 21.546349
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.154721
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.245635
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.162137
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.263384
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 23.964495
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 21.638725
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.428465
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.170805
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 21.583019
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.187054
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.206346
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.150015
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.108267
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.260013
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.464841
+      },
+      {
+        "observing_node": 3,
+        "propagation_latency_ms": 20.198265
+      }
+    ],
+    "node_pids": {
+      "1": 187149,
+      "2": 187155,
+      "3": 187160,
+      "4": 187166
+    },
+    "distinct_pids": true,
+    "latency_summary_ms": {
+      "n": 301,
+      "median": 20.185339,
+      "p95": 41.231832,
+      "p99": 242.375337,
+      "maximum": 260.174059,
+      "median_bootstrap_95_ci": [
+        20.175704,
+        20.206879
+      ]
+    }
+  },
+  "G6": {
+    "gate": "G6",
+    "description": "partition detected, then reconnect + snapshot convergence",
+    "pass": true,
+    "detection_time_s": 3.490350801999739,
+    "reconvergence_time_s": 0.13519427000028372,
+    "did_not_falsely_know_during_partition": true,
+    "knows_after_reconvergence": true,
+    "source_traffic_during_partition_output": "PING 10.0.0.1 (10.0.0.1) 56(84) bytes of data.\r\n64 bytes from 10.0.0.1: icmp_seq=1 ttl=64 time=37.8 ms\r\n\r\n--- 10.0.0.1 ping statistics ---\r\n1 packets transmitted, 1 received, 0% packet loss, time 0ms\r\nrtt min/avg/max/mdev = 37.776/37.776/37.776/0.000 ms\r\n"
+  },
+  "pass": true,
+  "label": "campaign",
+  "block": 30,
+  "rep": 240,
+  "environment": {
+    "python": "3.12.3",
+    "kernel": "6.8.0-142-generic"
+  }
+}

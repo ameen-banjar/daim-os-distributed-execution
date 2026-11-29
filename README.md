@@ -3,14 +3,75 @@
 Reproducibility artifact for the paper:
 
 **"Distributing the DAIM-OS Table-and-Signal Contract: Independently Executing
-Per-Switch Cores, Explicit State Semantics, and a Statistically Validated
-Evaluation"** — Ameen Banjar (2026). Paper 2 in the DAIM six-paper programme.
+Per-Switch Cores, Explicit State Semantics, and a Repeated-Trial
+Evaluation"** — Ameen Banjar (2026). Paper 2 in the DAIM six-paper program.
 
 This repository contains only the code, raw data, logs, and figures cited by
 that paper. It is deliberately scoped to that single paper: the author's
 related work on autonomous link recovery, cross-environment reproducibility,
 policy-conflict resolution, and intent assurance are separate, independent
 contributions with their own artifacts, not included here.
+
+## v1.3.0 (2026-11-28): single-Core baseline re-measured with the corrected instrument
+
+The companion paper's revision (Computer Networks, COMNET-D-26-05698R2, Section 5.6)
+found that its original Packet-In capture (`packetin_latency_breakdown.py`) matched
+on destination IP only and could time an unmeasured warm-up packet. That paper
+replaced it with a corrected instrument. This version re-measures this paper's
+single-Core baseline with that corrected instrument, unmodified:
+
+- `network/s56_corrected_runner.py`, `s56_corrected_controller.py`,
+  `s56_measurement.py`, `test_s56_measurement.py`: byte-identical copies of the
+  companion artifact v1.1.1 (doi:10.5281/zenodo.23120741) instrument.
+- `network/daim02_single_core_corrected_summary.py`: this paper's summary
+  (process-per-rule mode only; median, p95, max, bootstrap 95% CI with 2000
+  resamples, seed 20260810).
+- `results/network/single_core_corrected/verify_20261109T062358Z/` (21/21 checks)
+  and `official_20261109T062358Z/` (30 blocks x 3 modes, all 90 trials eligible;
+  `daim02_single_core_summary.json`).
+
+Result (process-per-rule, n=30): Core decision median 0.000875 ms; dispatch-to-
+confirmed median 13.01 ms. The protocol and its predictions were pre-specified and
+frozen before execution; all four predictions held. The superseded
+`campaign_single_core_*.json` files (old instrument) are retained and no longer
+used for any claim. `manifest.sha256` is regenerated (it had gone stale after the
+v1.2.1 README/CITATION edits).
+
+**G9 (new gate): update churn through a partition and heal.** Pre-specified
+and frozen before the code was written (protocol `G9_CHURN_PROTOCOL.md` in the
+manuscript repository). `network/churn_gate_g9.py` (one repetition),
+`network/run_g9_campaign.sh` (30 sequential repetitions), and
+`network/g9_campaign_summary.py`. Evidence: `results/network/distributed/g9/`
+(`smoke/`: three harness-debugging runs, not used for claims;
+`campaign_20261109T071843Z/`: 30 repetitions with raw events, results,
+manifests, harness hashes, and `g9_campaign_summary.json`). Result: 30/30 pass
+with deviation D1 (the origin's self-origin `invalid` rejections of its own
+records returned in reconnect snapshots are counted, not failed); 0/30 exactly as
+frozen, for that reason only. Catch-up after healing median 0.302 s (max
+0.346 s). Build `implementation/build/libdaim_distributed.so` first
+(`make -C implementation build/libdaim_distributed.so`).
+
+**P1-1 (new campaign): G1 and G6 under netem link delay and loss.**
+Pre-specified and frozen before the code was written (protocol
+`P1_1_NETEM_PROTOCOL.md` in the manuscript repository). `network/netem_gate_p11.py`
+(one repetition: `tc`/netem on `lo` matching only peer-transport TCP ports
+16800-16807, then the unchanged `gate_g1` and `gate_g6`), `network/run_p11_campaign.sh`
+(30 blocks x 8 conditions, shuffled per block with seed 20260810+block, sequential,
+300 s limit per repetition, resumable), and `network/p11_campaign_summary.py`.
+Conditions: one-way delay 0/5/20/50 ms x random loss 0/1%. Evidence:
+`results/network/distributed/p11_netem/` (`smoke/`: one harness-debugging run,
+not used for claims; `campaign_20261109T114015Z/`: 240 repetitions with raw events,
+results including `tc -s` statistics, manifests, schedule, harness hashes, and
+`p11_campaign_summary.json`). Result: 240/240 pass; median G1 latency minus d at most
+0.98 ms; median G6 reconvergence at most 0.23 s; median G6 detection 3.29-3.63 s,
+growing with delay, so the pre-specified detection bound (3.6 s) failed at d = 50 ms.
+Run inside the VM from `network/`: `./run_p11_campaign.sh` (requires sudo, Mininet,
+and the built `libdaim_distributed.so`).
+
+To reproduce: build the Core library into `implementation/build-s56/`
+(`make -C implementation BUILD=build-s56`), then inside the VM run
+`sudo python3 network/s56_corrected_runner.py --phase verify --out <dir>` and
+`--phase official --verification-dir <dir> --out <dir2>`.
 
 ## v1.2.0 (2026-08-13): two further defects found and fixed
 
@@ -85,9 +146,11 @@ This artifact **extends, without modifying**, the C Core reconstructed by
 Paper 1 of this programme:
 
 - Paper 1 artifact: https://github.com/ameen-banjar/daim-os-packetin-artifact
-  (DOI: https://doi.org/10.5281/zenodo.21855229)
-- Paper 1 manuscript: "Reconstructing the DAIM-OS Table-and-Signal Control
-  Path" — under review, *Computer Networks*, manuscript COMNET-D-26-05698.
+  (v1.1.1, DOI: https://doi.org/10.5281/zenodo.23120741; version-independent
+  concept DOI 10.5281/zenodo.21441309)
+- Paper 1 manuscript: "Reconstructing a Bounded DAIM-OS Table-and-Signal Control
+  Path: A Single-Instance, Executable OpenFlow 1.3 Artifact and Evaluation" — under
+  review (second revision submitted 28 November 2026), *Computer Networks*, manuscript COMNET-D-26-05698R2.
 - DAIM-OS specification: https://github.com/ameen-banjar/DAIM-OS
   (DOI: https://doi.org/10.5281/zenodo.21426560)
 
@@ -195,14 +258,12 @@ Paper 1's artifact as an explicit baseline (`daim_bridge_controller.py`,
 
 ## Single-Core baseline
 
-The single-Core baseline (Table 5, Section 6.5 of the paper) reuses Paper
-1's own `daim_bridge_controller.py`/`daim_core_bridge.py` and its
-established nanosecond-precision Packet-In timing methodology
-(`packetin_latency_breakdown.py`, `run_trial`) unmodified, rather than
-reimplementing an equivalent measurement. It intentionally reuses Paper 1's
-single-switch/three-host topology rather than this paper's four-switch
-chain -- the paper's Section 8 (Threats to Validity) states why and treats
-it as an explicit scope caveat, not a hidden mismatch.
+The single-Core baseline (Table 7, Section 6.5 of the paper) reuses Paper 1's
+`daim_core_bridge.py` unmodified and, since v1.3.0, is measured with Paper 1's
+corrected Packet-In instrument (`s56_corrected_*`, see v1.3.0 above). The earlier
+measurement with `packetin_latency_breakdown.py` is retained as a superseded
+record. It intentionally reuses Paper 1's single-switch/three-host topology rather
+than this paper's four-switch chain; the paper's Section 8 states why.
 
 ## Data dictionary
 
