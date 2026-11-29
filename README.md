@@ -12,6 +12,27 @@ related work on autonomous link recovery, cross-environment reproducibility,
 policy-conflict resolution, and intent assurance are separate, independent
 contributions with their own artifacts, not included here.
 
+## v1.3.1 (2026-11-29): G5/G8 ping check corrected and re-run; frozen protocols added
+
+An external audit found that the unrelated-traffic check in G5 and G8
+(`network/distributed_prototype_gate.py`) tested `"0% packet loss" in output`, which also
+matches `50%` and `100% packet loss`, and that the raw `ping` output was not stored. So the
+earlier campaigns do not show that unrelated traffic was delivered in G5 or G8.
+
+- Fix: `ping_all_received()` parses `N packets transmitted, M received` and passes only if
+  N > 0 and M = N. G5 and G8 now store the raw output and both counts. Nothing else changed.
+- Re-check (P1-2), pre-specified and frozen before execution
+  (`protocols/P1_2_G5_G8_PING_RECHECK_PROTOCOL.md`): `network/run_p12_ping_recheck.sh`,
+  30 repetitions of `campaign_distributed.py` (base seed 20260810). Evidence:
+  `results/network/distributed/p12_ping_recheck/run_20261129T200105Z/` and
+  `results/network/distributed/campaign_distributed_raw_20261129T200105Z.json`.
+  Result: unrelated ping 2 of 2 received in 30/30 repetitions in both G5 and G8; every gate
+  condition 30/30; all three predictions held. These repetitions do not replace the reported
+  August campaign; they settle only this check.
+- `protocols/`: the four pre-specified protocols (single-Core baseline re-run, G9, netem, and
+  the G5/G8 re-check), byte-identical to the frozen files, with the freeze commit and time of
+  each and the G9 deviation record. The G9 and P1-1 paragraphs below refer to them.
+
 ## v1.3.0 (2026-11-28): single-Core baseline re-measured with the corrected instrument
 
 The companion paper's revision (Computer Networks, COMNET-D-26-05698R2, Section 5.6)
@@ -38,8 +59,7 @@ used for any claim. `manifest.sha256` is regenerated (it had gone stale after th
 v1.2.1 README/CITATION edits).
 
 **G9 (new gate): update churn through a partition and heal.** Pre-specified
-and frozen before the code was written (protocol `G9_CHURN_PROTOCOL.md` in the
-manuscript repository). `network/churn_gate_g9.py` (one repetition),
+and frozen before the code was written (protocol `protocols/G9_CHURN_PROTOCOL.md`). `network/churn_gate_g9.py` (one repetition),
 `network/run_g9_campaign.sh` (30 sequential repetitions), and
 `network/g9_campaign_summary.py`. Evidence: `results/network/distributed/g9/`
 (`smoke/`: three harness-debugging runs, not used for claims;
@@ -53,7 +73,7 @@ frozen, for that reason only. Catch-up after healing median 0.302 s (max
 
 **P1-1 (new campaign): G1 and G6 under netem link delay and loss.**
 Pre-specified and frozen before the code was written (protocol
-`P1_1_NETEM_PROTOCOL.md` in the manuscript repository). `network/netem_gate_p11.py`
+`protocols/P1_1_NETEM_PROTOCOL.md`). `network/netem_gate_p11.py`
 (one repetition: `tc`/netem on `lo` matching only peer-transport TCP ports
 16800-16807, then the unchanged `gate_g1` and `gate_g6`), `network/run_p11_campaign.sh`
 (30 blocks x 8 conditions, shuffled per block with seed 20260810+block, sequential,

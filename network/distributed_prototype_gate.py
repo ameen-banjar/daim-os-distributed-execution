@@ -385,6 +385,18 @@ def latency_summary(values, seed):
 
 # --- G5: local decisions survive a peer's failure ---
 
+def ping_all_received(output):
+    """Parse ping's summary line. True only if at least one packet was sent and
+    every sent packet was received. Replaces the earlier substring test
+    `"0% packet loss" in output`, which also matched "50%" and "100% packet loss"
+    (found by an external audit, 2026-11-29)."""
+    m = re.search(r"(\d+) packets transmitted, (\d+) received", output or "")
+    if not m:
+        return False, None, None
+    tx, rx = int(m.group(1)), int(m.group(2))
+    return (tx > 0 and rx == tx), tx, rx
+
+
 def gate_g5(net, nodes):
     h2, h3, h1 = net.get("h2", "h3", "h1")
 
@@ -402,7 +414,7 @@ def gate_g5(net, nodes):
     # (a) General liveness: traffic between two surviving nodes unrelated
     # to the killed peer must still work end-to-end.
     unrelated_ping = h2.cmd(f"ping -c 2 -W 1 {HOST_IPS[3]}")
-    unrelated_ok = "0% packet loss" in unrelated_ping
+    unrelated_ok, unrelated_tx, unrelated_rx = ping_all_received(unrelated_ping)
 
     # (b) Decision using cached info from the now-dead node: force a fresh
     # table-miss (not a hit on an already-installed flow) and confirm
@@ -440,6 +452,9 @@ def gate_g5(net, nodes):
         "pass": unrelated_ok and had_h4_cached and cached_decision_made and flow_installed,
         "had_h4_cached_before_kill": had_h4_cached,
         "unrelated_traffic_ok_after_kill": unrelated_ok,
+        "unrelated_ping_transmitted": unrelated_tx,
+        "unrelated_ping_received": unrelated_rx,
+        "unrelated_ping_output": unrelated_ping,
         "cached_decision_made_after_kill": cached_decision_made,
         "flow_installed_after_kill": flow_installed,
     }
@@ -688,7 +703,7 @@ def gate_g8(net, nodes):
         # Unrelated traffic (h2 <-> h3, neither host touched by the
         # conflict) must be unaffected -- same check style as gate_g5.
         unrelated_ping = h2.cmd(f"ping -c 2 -W 1 {HOST_IPS[3]}")
-        unrelated_ok = "0% packet loss" in unrelated_ping
+        unrelated_ok, unrelated_tx, unrelated_rx = ping_all_received(unrelated_ping)
     finally:
         _set_host_mac(h1, h1_orig_mac)
         _set_host_mac(h4, h4_orig_mac)
@@ -708,6 +723,9 @@ def gate_g8(net, nodes):
         "no_duplicate_flows_installed": no_duplicate_flows,
         "flows_unchanged_by_rejected_claim": flows_unchanged_by_rejected_claim,
         "unrelated_traffic_ok": unrelated_ok,
+        "unrelated_ping_transmitted": unrelated_tx,
+        "unrelated_ping_received": unrelated_rx,
+        "unrelated_ping_output": unrelated_ping,
         "flows_before": flows_before,
         "flows_after": flows_after,
     }
