@@ -16,8 +16,11 @@ topology and bring-up):
   4. h2 sends one frame from X again; origin 2 learns X again, under epoch
      e (R0, control: DAIM_OWNER_EPOCH as in v1.4.0) or e + 1 (R1:
      DAIM_EPOCH_FILE, a durable epoch per node).
-  5. Unblock node 4; wait until node 4 has finished the snapshot exchange
-     with nodes 1, 2 and 3, or 15 s.
+  5. Unblock node 4; wait 15 s, then read every node's record of X from its
+     own table dump. (Node 4 re-synchronizes only over connections that
+     broke during the block; a peer that sent node 4 nothing during the
+     block keeps its connection, so the wait is a fixed 15 s and the peers
+     node 4 did re-synchronize with are recorded.)
 Pre-check (before the outcome is read): R0, the post-restart identity has
 the same epoch and a lower sequence; R1, its epoch is e + 1. Measured:
 receivers 1 and 3, classification of the post-restart update; receivers 1,
@@ -196,13 +199,14 @@ def run_repetition(mode, out_dir):
             classification[str(i)] = e.get("result") if e else None
         out["classification"] = classification
 
-        # 5. unblock node 4, wait for its three snapshot exchanges or 15 s
+        # 5. unblock node 4, wait 15 s
         r = iptables("-D", target_port)
         t_unblock = time.monotonic()
         gate.record_raw("g10_driver", {"event": "unblock", "rc": r.returncode})
-        out["node4_resynced"] = wait_snapshots(nodes[TARGET], (1, 2, 3), t_unblock,
-                                               t_unblock + WAIT_AFTER_UNBLOCK_S)
-        out["node4_resync_s"] = time.monotonic() - t_unblock
+        time.sleep(max(0.0, t_unblock + WAIT_AFTER_UNBLOCK_S - time.monotonic()))
+        out["node4_snapshot_received_from"] = sorted({e.get("peer_node_id") for e in nodes[TARGET].events_matching(
+            lambda e: e.get("event") == "lifecycle" and e.get("name") == "snapshot_received"
+            and e.get("recorded_monotonic_s", 0) > t_unblock)})
         token = f"g10-{time.monotonic_ns()}"
         final = {str(i): held_record(nodes[i], KEY_X, token) for i in range(1, gate.N_NODES + 1)}
         out["final"] = final
