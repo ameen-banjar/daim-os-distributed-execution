@@ -22,7 +22,7 @@ PIC_DIST_STATE_OBJ := $(PIC_BUILD)/daim_distributed_state.o
 PIC_PEER_PROTO_OBJ := $(PIC_BUILD)/daim_peer_protocol.o
 PIC_PEER_TRANSPORT_OBJ := $(PIC_BUILD)/daim_peer_transport.o
 PIC_DIST_LEARNING_OBJ := $(PIC_BUILD)/daim_distributed_learning_app.o
-TESTS := $(BUILD)/test_core $(BUILD)/test_adapters $(BUILD)/test_concurrency $(BUILD)/test_learning_app $(BUILD)/test_persistent_adapter $(BUILD)/test_distributed_state $(BUILD)/test_peer_protocol $(BUILD)/test_peer_transport $(BUILD)/test_distributed_learning_app
+TESTS := $(BUILD)/test_core $(BUILD)/test_adapters $(BUILD)/test_concurrency $(BUILD)/test_learning_app $(BUILD)/test_persistent_adapter $(BUILD)/test_distributed_state $(BUILD)/test_peer_protocol $(BUILD)/test_peer_transport $(BUILD)/test_distributed_learning_app $(BUILD)/test_ablation
 TOOLS := $(BUILD)/daim_ovs_flow $(BUILD)/test_persistent_live $(BUILD)/daim_persistent_flow
 SHARED_LIB := $(BUILD)/libdaim_core.so
 SHARED_LIB_DIST := $(BUILD)/libdaim_distributed.so
@@ -41,6 +41,7 @@ check: $(TESTS)
 	$(BUILD)/test_peer_protocol
 	$(BUILD)/test_peer_transport
 	$(BUILD)/test_distributed_learning_app
+	$(BUILD)/test_ablation
 
 tsan:
 	$(MAKE) BUILD=build-tsan CC=clang \
@@ -68,16 +69,16 @@ $(PERSISTENT_OBJ): src/ovs_persistent_adapter.c include/ovs_persistent_adapter.h
 $(LEARNING_OBJ): src/daim_learning_app.c include/daim_learning_app.h include/daim_core.h include/daim_switch_adapter.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(DIST_STATE_OBJ): src/daim_distributed_state.c include/daim_distributed_state.h | $(BUILD)
+$(DIST_STATE_OBJ): src/daim_distributed_state.c include/daim_distributed_state.h include/daim_ablation.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(PEER_PROTO_OBJ): src/daim_peer_protocol.c include/daim_peer_protocol.h include/daim_distributed_state.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(PEER_TRANSPORT_OBJ): src/daim_peer_transport.c include/daim_peer_transport.h include/daim_peer_protocol.h include/daim_distributed_state.h | $(BUILD)
+$(PEER_TRANSPORT_OBJ): src/daim_peer_transport.c include/daim_peer_transport.h include/daim_peer_protocol.h include/daim_distributed_state.h include/daim_ablation.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(DIST_LEARNING_OBJ): src/daim_distributed_learning_app.c include/daim_distributed_learning_app.h include/daim_distributed_state.h include/daim_peer_transport.h include/daim_core.h | $(BUILD)
+$(DIST_LEARNING_OBJ): src/daim_distributed_learning_app.c include/daim_distributed_learning_app.h include/daim_distributed_state.h include/daim_peer_transport.h include/daim_core.h include/daim_ablation.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(PIC_CORE_OBJ): src/daim_core.c include/daim_core.h | $(PIC_BUILD)
@@ -92,16 +93,16 @@ $(PIC_PERSISTENT_OBJ): src/ovs_persistent_adapter.c include/ovs_persistent_adapt
 $(PIC_LEARNING_OBJ): src/daim_learning_app.c include/daim_learning_app.h include/daim_core.h include/daim_switch_adapter.h | $(PIC_BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
-$(PIC_DIST_STATE_OBJ): src/daim_distributed_state.c include/daim_distributed_state.h | $(PIC_BUILD)
+$(PIC_DIST_STATE_OBJ): src/daim_distributed_state.c include/daim_distributed_state.h include/daim_ablation.h | $(PIC_BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
 $(PIC_PEER_PROTO_OBJ): src/daim_peer_protocol.c include/daim_peer_protocol.h include/daim_distributed_state.h | $(PIC_BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
-$(PIC_PEER_TRANSPORT_OBJ): src/daim_peer_transport.c include/daim_peer_transport.h include/daim_peer_protocol.h include/daim_distributed_state.h | $(PIC_BUILD)
+$(PIC_PEER_TRANSPORT_OBJ): src/daim_peer_transport.c include/daim_peer_transport.h include/daim_peer_protocol.h include/daim_distributed_state.h include/daim_ablation.h | $(PIC_BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
-$(PIC_DIST_LEARNING_OBJ): src/daim_distributed_learning_app.c include/daim_distributed_learning_app.h include/daim_distributed_state.h include/daim_peer_transport.h include/daim_core.h | $(PIC_BUILD)
+$(PIC_DIST_LEARNING_OBJ): src/daim_distributed_learning_app.c include/daim_distributed_learning_app.h include/daim_distributed_state.h include/daim_peer_transport.h include/daim_core.h include/daim_ablation.h | $(PIC_BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
 $(BUILD)/test_core: tests/test_core.c $(CORE_OBJ)
@@ -129,6 +130,9 @@ $(BUILD)/test_peer_transport: tests/test_peer_transport.c $(PEER_TRANSPORT_OBJ) 
 	$(CC) $(CPPFLAGS) $(CFLAGS) $^ $(LDLIBS) -o $@
 
 $(BUILD)/test_distributed_learning_app: tests/test_distributed_learning_app.c $(DIST_LEARNING_OBJ) $(DIST_STATE_OBJ) $(PEER_TRANSPORT_OBJ) $(PEER_PROTO_OBJ) $(CORE_OBJ) $(MOCK_OBJ)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $^ $(LDLIBS) -o $@
+
+$(BUILD)/test_ablation: tests/test_ablation.c $(DIST_LEARNING_OBJ) $(DIST_STATE_OBJ) $(PEER_TRANSPORT_OBJ) $(PEER_PROTO_OBJ) $(CORE_OBJ) $(MOCK_OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $^ $(LDLIBS) -o $@
 
 $(BUILD)/daim_ovs_flow: tools/daim_ovs_flow.c $(OVS_OBJ)

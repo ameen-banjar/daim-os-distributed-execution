@@ -32,6 +32,22 @@ environment, and a SHA-256 of every output file is written alongside it.
 G8 (ownership conflict) is available opt-in via --include-g8, appended
 after G1-G6 in the same run; the default invocation (no flag) is
 unchanged from the original G1-G6-only run this module always produced.
+
+v1.5.0 (P3 protocol, E0/E1) adds, all opt-in, the default run unchanged:
+  --gates G1,G6,...  run only the listed gates (in the fixed order G1, G2,
+                     G3, G4, G6, G8, G5);
+  --g6k              G6K: during G6's partition, h2 sends one frame from the
+                     fresh source MAC 02:e0:00:00:00:01; outcome is whether
+                     node 4 holds it with origin 2's logged identity within
+                     15 s after the firewall rule is removed;
+  --g8l              G8L: 10 s after the second claim, the owner of the
+                     contested MAC at each of nodes 1-4 and both claims'
+                     learn timestamps;
+  --results-dir DIR  where this run's files go (one directory per
+                     repetition in a campaign).
+--g6k and --g8l need DAIM_P3_OBSERVE=1 (identities and table dumps come
+from the nodes' observation-only events). DAIM_ABLATION is passed through
+to the nodes unchanged and recorded in the manifest.
 """
 import argparse
 import hashlib
@@ -56,6 +72,7 @@ from mininet.topo import Topo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from daim_synthetic_peer import SyntheticPeer
+from daim_distributed_node import ablation_from_env, p3_observe_from_env
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER_APP = ROOT / "network/daim_distributed_controller.py"
@@ -68,6 +85,13 @@ OFP_BASE_PORT = 16700
 PEER_BASE_PORT = 16800
 HOST_IPS = {1: "10.0.0.1", 2: "10.0.0.2", 3: "10.0.0.3", 4: "10.0.0.4"}
 READY_TIMEOUT_S = 90
+GATE_ORDER = ("G1", "G2", "G3", "G4", "G6", "G8", "G5")
+G6K_MAC = "02:e0:00:00:00:01"
+G6K_DEADLINE_S = 15.0
+G8L_DELAY_S = 10.0
+DUMP_TIMEOUT_S = 5.0
+OPTIONS = {"g6k": False, "g8l": False}
+DUMP_DIR = None  # set in main() when DAIM_P3_OBSERVE=1
 DEFAULT_OWNER_EPOCH = 1
 RANDOM_SEED = int(os.environ.get("DAIM_GATE_SEED", "20260809"))
 
@@ -134,6 +158,10 @@ class NodeProcess:
             "DAIM_PEER_LISTEN_PORT": str(PEER_BASE_PORT + node_id),
             "DAIM_PEER_ADDRS": ",".join(peer_addrs or []),
         })
+        self.dump_request_file = None
+        if DUMP_DIR is not None:
+            self.dump_request_file = DUMP_DIR / f"dump_request_node{node_id}"
+            env["DAIM_DUMP_REQUEST_FILE"] = str(self.dump_request_file)
         self.ofp_port = OFP_BASE_PORT + node_id
         self.peer_port = PEER_BASE_PORT + node_id
         self.proc = subprocess.Popen(
@@ -173,6 +201,18 @@ class NodeProcess:
     def events_matching(self, predicate):
         with self._lock:
             return [e for e in self.events if predicate(e)]
+
+    def request_dump(self, token, timeout_s=DUMP_TIMEOUT_S):
+        """Ask this node for a "table_dump" (observation only) and return
+        it, or None on timeout. The token is written atomically (rename),
+        so the node never reads a half-written one."""
+        if self.dump_request_file is None:
+            raise RuntimeError("table dumps need DAIM_P3_OBSERVE=1")
+        tmp = self.dump_request_file.with_suffix(".tmp")
+        tmp.write_text(token)
+        os.replace(tmp, self.dump_request_file)
+        return self.wait_for(lambda e: e.get("event") == "table_dump" and e.get("token") == token,
+                             timeout_s)
 
     def kill(self):
         self.proc.kill()
@@ -483,6 +523,13 @@ def gate_g6(net, nodes):
         subprocess.run(["ovs-ofctl", "-O", "OpenFlow13", "del-flows", "s2", "in_port=1"],
                        check=False)
         source_traffic = net.get("h2").cmd(f"ping -c 1 -W 1 {HOST_IPS[1]}")
+        if OPTIONS["g6k"]:
+            g6k_sent_s = time.monotonic()
+            g6k_send_output = _send_one_frame(net.get("h2"), G6K_MAC)
+            g6k_learn = nodes[source_node].wait_for(
+                lambda e: e.get("event") == "local_learn" and e.get("mac") == G6K_MAC,
+                timeout_s=5,
+            )
         disconnect_seen = nodes[source_node].wait_for(
             lambda e: e.get("event") == "lifecycle" and e.get("name") == "disconnected"
             and e.get("recorded_monotonic_s", 0) > partition_start,
@@ -495,8 +542,9 @@ def gate_g6(net, nodes):
         ))
     finally:
         subprocess.run(delete_rule, check=False)
+        rule_removed_s = time.monotonic()
 
-    reconnect_start = time.monotonic()
+    reconnect_start = rule_removed_s
     reconnected = nodes[target_node].wait_for(
         lambda e: e.get("event") == "lifecycle" and e.get("name") == "connected"
         and e.get("recorded_monotonic_s", 0) > reconnect_start,
@@ -541,7 +589,10 @@ def gate_g6(net, nodes):
         if target_knows_after_event else None
     )
 
-    return {
+    g6k = _g6k_outcome(nodes, target_node, source_node, g6k_learn, g6k_sent_s, g6k_send_output,
+                       rule_removed_s) if OPTIONS["g6k"] else None
+
+    result = {
         "gate": "G6", "description": "partition detected, then reconnect + snapshot convergence",
         "pass": bool(disconnect_seen) and not target_knows_during_partition
         and bool(reconnected) and bool(snapshot_done) and target_knows_after,
@@ -551,6 +602,9 @@ def gate_g6(net, nodes):
         "knows_after_reconvergence": target_knows_after,
         "source_traffic_during_partition_output": source_traffic,
     }
+    if g6k is not None:
+        result["G6K"] = g6k
+    return result
 
 
 # --- G8: ownership conflict (two nodes claim the same MAC) ---
@@ -704,11 +758,12 @@ def gate_g8(net, nodes):
         # conflict) must be unaffected -- same check style as gate_g5.
         unrelated_ping = h2.cmd(f"ping -c 2 -W 1 {HOST_IPS[3]}")
         unrelated_ok, unrelated_tx, unrelated_rx = ping_all_received(unrelated_ping)
+        g8l = _g8l_outcome(nodes, node4_claimed) if OPTIONS["g8l"] else None
     finally:
         _set_host_mac(h1, h1_orig_mac)
         _set_host_mac(h4, h4_orig_mac)
 
-    return {
+    result = {
         "gate": "G8",
         "description": "ownership conflict (two nodes claim the same MAC) is detected and "
                         "rejected on every node that sees both, not silently resolved or "
@@ -729,6 +784,103 @@ def gate_g8(net, nodes):
         "flows_before": flows_before,
         "flows_after": flows_after,
     }
+    if g8l is not None:
+        result["G8L"] = g8l
+    return result
+
+
+def _send_one_frame(host, src_mac):
+    """One broadcast Ethernet frame from `src_mac` (experimental EtherType
+    0x88b5, zero payload) out of `host`'s interface, through a raw socket
+    in the host's namespace. Used by G6K: the frame's table miss at the
+    host's own switch makes that node learn `src_mac` exactly once."""
+    intf = host.defaultIntf().name
+    frame_hex = "ffffffffffff" + src_mac.replace(":", "") + "88b5" + "00" * 46
+    script = ("import socket;s=socket.socket(socket.AF_PACKET,socket.SOCK_RAW);"
+              f"s.bind(('{intf}',0));print(s.send(bytes.fromhex('{frame_hex}')))")
+    return host.cmd(f'python3 -c "{script}"')
+
+
+def _identity(entry):
+    return (entry.get("origin_node_id"), entry.get("owner_epoch"), entry.get("sequence"))
+
+
+def _g6k_outcome(nodes, target_node, source_node, learn_event, sent_s, send_output, rule_removed_s):
+    """G6K primary outcome: node 4 holds G6K_MAC with origin 2's logged
+    identity within G6K_DEADLINE_S of the firewall rule's removal. "Holds"
+    is read from node 4's own table (a dump), taken as soon as node 4 logs
+    an accepted record for the key, or at the deadline if it never does."""
+    deadline = rule_removed_s + G6K_DEADLINE_S
+    expected = _identity(learn_event) if learn_event else None
+    accepted = nodes[target_node].wait_for(
+        lambda e: e.get("event") == "apply" and e.get("mac") == G6K_MAC
+        and e.get("result") in ("new", "updated"),
+        timeout_s=max(0.0, deadline - time.monotonic()),
+    )
+    if accepted is None:
+        time.sleep(max(0.0, deadline - time.monotonic()))
+    dump = nodes[target_node].request_dump(f"g6k-{time.monotonic_ns()}")
+    held = None
+    if dump is not None and dump.get("entries") is not None:
+        held = next((e for e in dump["entries"] if e.get("mac") == G6K_MAC), None)
+    during_partition = [e for e in nodes[target_node].events_matching(
+        lambda e: e.get("event") == "apply" and e.get("mac") == G6K_MAC
+        and e.get("recorded_monotonic_s", 0) < rule_removed_s)]
+    return {
+        "key": G6K_MAC,
+        "frame_send_output": send_output,
+        "origin_learned": learn_event is not None,
+        "origin_identity": list(expected) if expected else None,
+        "origin_learn_after_send_s": (learn_event["recorded_monotonic_s"] - sent_s) if learn_event else None,
+        "accepted_at_target": accepted is not None,
+        "accepted_result": accepted.get("result") if accepted else None,
+        "accept_after_rule_removed_s": (accepted["recorded_monotonic_s"] - rule_removed_s) if accepted else None,
+        "dump_received": dump is not None,
+        "dump_taken_after_rule_removed_s": (dump["recorded_monotonic_s"] - rule_removed_s) if dump else None,
+        "held_identity": list(_identity(held)) if held else None,
+        "applied_at_target_during_partition": len(during_partition),
+        # primary outcome
+        "held_with_origin_identity": bool(expected and held and _identity(held) == expected
+                                         and dump["recorded_monotonic_s"] <= deadline + DUMP_TIMEOUT_S),
+        "dump_within_deadline": bool(dump and dump["recorded_monotonic_s"] <= deadline + DUMP_TIMEOUT_S),
+    }
+
+
+def _g8l_outcome(nodes, second_claim_event):
+    """G8L: G8L_DELAY_S after the second claim, the owner of CONFLICT_MAC
+    held at each node (from its own table dump) and the last local-learn
+    timestamp of each claim (nodes 1 and 4)."""
+    if second_claim_event is not None:
+        time.sleep(max(0.0, second_claim_event["recorded_monotonic_s"] + G8L_DELAY_S - time.monotonic()))
+    token = f"g8l-{time.monotonic_ns()}"
+    owners, dumps_ok = {}, True
+    for i in range(1, N_NODES + 1):
+        dump = nodes[i].request_dump(token)
+        if dump is None or dump.get("entries") is None:
+            dumps_ok = False
+            owners[i] = None
+            continue
+        rec = next((e for e in dump["entries"] if e.get("mac") == CONFLICT_MAC), None)
+        owners[i] = rec["origin_node_id"] if rec else None
+    learn_ns = {}
+    for claimant in (1, 4):
+        learns = nodes[claimant].events_matching(
+            lambda e: e.get("event") == "local_learn" and e.get("mac") == CONFLICT_MAC)
+        learn_ns[claimant] = learns[-1]["learned_at_ns"] if learns else None
+    if None in learn_ns.values():
+        later = None
+    else:
+        later = max((learn_ns[c], c) for c in (1, 4))[1]
+    distinct = {o for o in owners.values()}
+    agreement = dumps_ok and len(distinct) == 1 and None not in distinct
+    return {
+        "owners": {str(i): o for i, o in owners.items()},
+        "dumps_ok": dumps_ok,
+        "last_learn_ns": {str(c): v for c, v in learn_ns.items()},
+        "later_learner": later,
+        "owner_agreement": agreement,
+        "winner_is_later_learner": bool(agreement and later is not None and owners[1] == later),
+    }
 
 
 def checksum_file(path):
@@ -740,14 +892,43 @@ def parse_args():
     parser.add_argument("--include-g8", action="store_true",
                         help="Also run G8 (ownership conflict) after G1-G6. "
                              "Off by default so the original G1-G6 run stays reproducible.")
+    parser.add_argument("--gates", default=None,
+                        help="Comma-separated subset of G1,G2,G3,G4,G6,G8,G5 (run in that order). "
+                             "Default: G1-G6, plus G8 with --include-g8.")
+    parser.add_argument("--g6k", action="store_true", help="Add the G6K named-key outcome to G6 (P3 E1).")
+    parser.add_argument("--g8l", action="store_true", help="Add the G8L agreement metrics to G8 (P3 E1).")
+    parser.add_argument("--results-dir", default=None, help="Output directory for this run's files.")
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    global RUN_ID
+    global RUN_ID, RESULTS_DIR, DUMP_DIR
     if args.include_g8:
         RUN_ID = f"paper2-g1-g8-{RUN_TIMESTAMP}"
+    if args.gates:
+        selected = [g.strip().upper() for g in args.gates.split(",") if g.strip()]
+        unknown = sorted(set(selected) - set(GATE_ORDER))
+        if unknown:
+            raise SystemExit(f"unknown gates: {unknown}")
+        gates = [g for g in GATE_ORDER if g in selected]
+        RUN_ID = f"paper2-p3-{'-'.join(g.lower() for g in gates)}-{RUN_TIMESTAMP}"
+    else:
+        gates = [g for g in GATE_ORDER if g != "G8" or args.include_g8]
+    ablation = ablation_from_env()  # refuses an unknown DAIM_ABLATION before anything starts
+    observe = p3_observe_from_env()
+    OPTIONS["g6k"], OPTIONS["g8l"] = args.g6k, args.g8l
+    if (args.g6k or args.g8l) and not observe:
+        raise SystemExit("--g6k/--g8l need DAIM_P3_OBSERVE=1")
+    if args.g6k and "G6" not in gates:
+        raise SystemExit("--g6k needs G6 in the gate list")
+    if args.g8l and "G8" not in gates:
+        raise SystemExit("--g8l needs G8 in the gate list")
+    if args.results_dir:
+        RESULTS_DIR = Path(args.results_dir).resolve()
+    if observe:
+        DUMP_DIR = RESULTS_DIR / f"dump_requests_{RUN_TIMESTAMP}"
+        DUMP_DIR.mkdir(parents=True, exist_ok=True)
     setLogLevel("warning")
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     net = None
@@ -789,25 +970,23 @@ def main():
                 if attempt == max_attempts:
                     raise
 
-        print("running G1 (propagation)...", flush=True)
-        results["G1"] = gate_g1(net, nodes)
-        print("running G2 (duplicate rejection)...", flush=True)
-        results["G2"] = gate_g2(nodes)
-        print("running G3 (stale rejection)...", flush=True)
-        results["G3"] = gate_g3(nodes)
-        print("running G4 (epoch ordering)...", flush=True)
-        results["G4"] = gate_g4(nodes)
-        print("running G6 (partition/reconvergence)...", flush=True)
-        results["G6"] = gate_g6(net, nodes)
-        if args.include_g8:
-            # Must run before G5: G5 deliberately kills node4 to test
+        gate_runs = {
+            "G1": ("propagation", lambda: gate_g1(net, nodes)),
+            "G2": ("duplicate rejection", lambda: gate_g2(nodes)),
+            "G3": ("stale rejection", lambda: gate_g3(nodes)),
+            "G4": ("epoch ordering", lambda: gate_g4(nodes)),
+            "G6": ("partition/reconvergence", lambda: gate_g6(net, nodes)),
+            # G8 must run before G5: G5 deliberately kills node4 to test
             # failure isolation, and never restarts it, so G8 (which needs
             # every node alive to claim/disseminate) has to run on the
-            # still-fully-live cluster.
-            print("running G8 (ownership conflict)...", flush=True)
-            results["G8"] = gate_g8(net, nodes)
-        print("running G5 (failure isolation)...", flush=True)
-        results["G5"] = gate_g5(net, nodes)
+            # still-fully-live cluster. GATE_ORDER keeps that order.
+            "G8": ("ownership conflict", lambda: gate_g8(net, nodes)),
+            "G5": ("failure isolation", lambda: gate_g5(net, nodes)),
+        }
+        for gate in gates:
+            label, run = gate_runs[gate]
+            print(f"running {gate} ({label})...", flush=True)
+            results[gate] = run()
     except Exception as exc:  # Preserve negative/failed runs as evidence.
         fatal_error = {
             "type": type(exc).__name__,
@@ -840,8 +1019,12 @@ def main():
             "platform": platform.platform(),
             "kernel": platform.release(),
         },
-        "all_gates_passed": fatal_error is None and len(results) == (7 if args.include_g8 else 6)
+        "all_gates_passed": fatal_error is None and len(results) == len(gates)
         and all(r["pass"] for r in results.values()),
+        "gates_requested": gates,
+        "ablation": ablation,
+        "p3_observe": observe,
+        "options": dict(OPTIONS),
         "gate_pass": {g: r["pass"] for g, r in results.items()},
         "fatal_error": fatal_error,
         "files": {

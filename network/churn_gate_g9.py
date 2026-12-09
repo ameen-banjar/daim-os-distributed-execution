@@ -255,8 +255,10 @@ def main():
     ap.add_argument("--rep", type=int, default=0)
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    from daim_distributed_node import ablation_from_env
+    ablation = ablation_from_env()  # v1.5.0: refuse an unknown DAIM_ABLATION before starting
     result = run_repetition()
-    result.update({"label": args.label, "rep": args.rep,
+    result.update({"label": args.label, "rep": args.rep, "ablation": ablation,
                    "environment": {"python": platform.python_version(), "kernel": platform.release()}})
     stem = f"g9_{args.label}_rep{args.rep:02d}"
     raw = args.out / f"{stem}_raw_events.jsonl"

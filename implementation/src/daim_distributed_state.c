@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "daim_distributed_state.h"
+#include "daim_ablation.h"
 
 #include <pthread.h>
 #include <string.h>
@@ -17,6 +18,7 @@ struct state {
     struct daim_host_location table[MAX_HOST_ENTRIES];
     size_t count;
     struct daim_host_state_stats stats;
+    enum daim_ablation ablation; /* read once at init (v1.5.0, P3 E1) */
 };
 
 static struct state g_state;
@@ -60,6 +62,7 @@ int daim_host_state_init(uint64_t node_id, uint64_t owner_epoch)
     g_state.next_local_sequence = 1;
     g_state.count = 0;
     memset(&g_state.stats, 0, sizeof(g_state.stats));
+    g_state.ablation = daim_ablation_from_env();
     pthread_mutex_unlock(&g_state.lock);
     return 0;
 }
@@ -143,8 +146,29 @@ static enum daim_host_apply_result apply_locked(const struct daim_host_location 
     }
 
     if (g_state.table[idx].origin_node_id != update->origin_node_id) {
+        /* A3 (ablation only): last-writer-wins on the origin's learn
+           timestamp, ties broken by the higher origin id. Timestamps are
+           CLOCK_MONOTONIC values, comparable only because every node of
+           the tested cluster runs on one host. The losing claim is still
+           counted and classified as a conflict; the winning one replaces
+           the record and is classified UPDATED. */
+        if (g_state.ablation == DAIM_ABLATION_LWW_CONFLICT &&
+            (update->learned_at_ns > g_state.table[idx].learned_at_ns ||
+             (update->learned_at_ns == g_state.table[idx].learned_at_ns &&
+              update->origin_node_id > g_state.table[idx].origin_node_id))) {
+            g_state.stats.applied_conflict++;
+            g_state.table[idx].origin_node_id = update->origin_node_id;
+            g_state.table[idx].is_local = 0;
+            goto overwrite;
+        }
         g_state.stats.applied_conflict++;
         return DAIM_HOST_APPLY_OWNERSHIP_CONFLICT;
+    }
+
+    /* A2 (ablation only): no duplicate or stale check; a same-origin
+       update always replaces the held record. */
+    if (g_state.ablation == DAIM_ABLATION_NO_VERSION_CHECK) {
+        goto overwrite;
     }
 
     if (update->owner_epoch == g_state.table[idx].owner_epoch &&
@@ -158,6 +182,7 @@ static enum daim_host_apply_result apply_locked(const struct daim_host_location 
         return DAIM_HOST_APPLY_STALE_REJECTED;
     }
 
+overwrite:
     g_state.table[idx].owner_dpid = update->owner_dpid;
     g_state.table[idx].owner_port = update->owner_port;
     g_state.table[idx].owner_epoch = update->owner_epoch;
@@ -210,6 +235,18 @@ int daim_host_lookup(const uint8_t mac[MAC_ADDR_LEN], struct daim_host_location 
     }
     pthread_mutex_unlock(&g_state.lock);
     return 1;
+}
+
+size_t daim_host_count(void)
+{
+    size_t count;
+    if (!g_state.ready) {
+        return 0;
+    }
+    pthread_mutex_lock(&g_state.lock);
+    count = g_state.count;
+    pthread_mutex_unlock(&g_state.lock);
+    return count;
 }
 
 int daim_host_export_snapshot(daim_host_snapshot_emit_fn emit, void *context)

@@ -17,6 +17,11 @@ itself parses):
   at the same barrier-release instant the harness begins timing from, not
   whenever each node process happens to finish its own staged launch.
 
+  DAIM_DUMP_REQUEST_FILE (optional, v1.5.0; used only with DAIM_P3_OBSERVE=1)
+  -- path the harness writes a token into; each time the token changes,
+  this node emits one "table_dump" event carrying that token (observation
+  only; see DistributedNode.dump_table).
+
 Emits JSONL events to stdout: "ready" once the switch's table-miss rule is
 installed; "apply"/"lifecycle" (relayed from DistributedNode's transport
 callbacks); "no_rule" per Packet-In decision.
@@ -60,6 +65,8 @@ PEER_ADDRS = [a for a in os.environ.get("DAIM_PEER_ADDRS", "").split(",") if a]
 # G1-G6/G8 rely on, at fixed N=4 where this race is not being measured.
 PEER_BARRIER_FILE = os.environ.get("DAIM_PEER_BARRIER_FILE")
 PEER_BARRIER_POLL_S = 0.01
+DUMP_REQUEST_FILE = os.environ.get("DAIM_DUMP_REQUEST_FILE")
+DUMP_REQUEST_POLL_S = 0.02
 
 
 class DistributedNodeController(app_manager.OSKenApp):
@@ -78,6 +85,21 @@ class DistributedNodeController(app_manager.OSKenApp):
         self.dpid_to_bridge = {}
         self._table_miss_installed = threading.Event()
         threading.Thread(target=self._announce_when_ready, daemon=True).start()
+        if DUMP_REQUEST_FILE and self.node.observe:
+            threading.Thread(target=self._serve_dump_requests, daemon=True).start()
+
+    def _serve_dump_requests(self):
+        last_token = None
+        while True:
+            try:
+                with open(DUMP_REQUEST_FILE) as handle:
+                    token = handle.read().strip()
+            except OSError:
+                token = None
+            if token and token != last_token:
+                last_token = token
+                self.node.dump_table(token)
+            time.sleep(DUMP_REQUEST_POLL_S)
 
     def _dial_peers_after_barrier(self):
         while not os.path.exists(PEER_BARRIER_FILE):

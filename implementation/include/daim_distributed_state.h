@@ -83,6 +83,10 @@ int daim_host_lookup(const uint8_t mac[MAC_ADDR_LEN], struct daim_host_location 
 /* Snapshot walk for reconnect resynchronisation: calls emit(context, entry)
    for every record currently held (local and remote-cached). Returns the
    number of entries emitted, or -1 on error. */
+/* Number of records currently held (v1.5.0; used by the P3 E2 completeness
+   check, which compares a node's full content with a reference set). */
+size_t daim_host_count(void);
+
 typedef void (*daim_host_snapshot_emit_fn)(void *context, const struct daim_host_location *entry);
 int daim_host_export_snapshot(daim_host_snapshot_emit_fn emit, void *context);
 

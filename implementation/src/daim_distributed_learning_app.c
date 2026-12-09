@@ -1,4 +1,5 @@
 #include "daim_distributed_learning_app.h"
+#include "daim_ablation.h"
 #include "daim_distributed_state.h"
 #include "daim_core.h"
 
@@ -23,6 +24,7 @@ struct app_state {
     char current_bridge[MAX_BRIDGE_LEN];
     uint16_t decided_port;
     struct daim_distributed_learning_app_stats stats;
+    enum daim_ablation ablation; /* read once at init (v1.5.0, P3 E1) */
 };
 
 static struct app_state g_app;
@@ -101,7 +103,8 @@ static void on_no_rule(uint16_t sig_type, void *data)
        other node, producing a cascade of spurious OWNERSHIP_CONFLICT
        results (confirmed as the actual root cause of an earlier gate
        failure). */
-    if (info->in_port == g_app.host_port) {
+    /* A4 (ablation only): learn the source on any ingress port. */
+    if (info->in_port == g_app.host_port || g_app.ablation == DAIM_ABLATION_NO_HOST_PORT_FILTER) {
         sequence = daim_host_learn_local(info->mac_src, g_app.my_dpid, info->in_port);
         if (sequence != 0) {
             struct daim_host_location learned;
@@ -170,6 +173,7 @@ int daim_distributed_learning_app_init(struct daim_switch_adapter *adapter,
     g_app.port_toward_higher = port_toward_higher;
     memset(g_app.current_bridge, 0, sizeof(g_app.current_bridge));
     memset(&g_app.stats, 0, sizeof(g_app.stats));
+    g_app.ablation = daim_ablation_from_env();
     pthread_mutex_unlock(&g_app.lock);
     daim_signal(NO_RULE, on_no_rule);
     return 0;

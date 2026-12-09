@@ -24,6 +24,22 @@ itself parses), matching daim_bridge_controller.py's convention:
   DAIM_PEER_ADDRS          Comma-separated host:port peers to dial (may be
                            empty for a single-node run).
 
+v1.5.0 additions (P3 protocol); every one is off by default, so an unset
+environment gives exactly the v1.4.0 behavior and event stream:
+
+  DAIM_ABLATION            One of none (default), no_snapshot,
+                           no_version_check, lww_conflict,
+                           no_host_port_filter (read by the C modules; see
+                           daim_ablation.h). An unknown value is refused
+                           here at start-up instead of silently running the
+                           control.
+  DAIM_P3_OBSERVE          "1" adds observation-only events: "config" at
+                           start, "local_learn" with the identity (origin,
+                           epoch, sequence) of every local learn, and
+                           "table_dump" on request (see DAIM_DUMP_REQUEST_
+                           FILE in daim_distributed_controller.py). These
+                           read the state table; they never change it.
+
 This module is deliberately Os-Ken-free (no OpenFlow/Mininet dependency),
 so it can be imported and its transport/ctypes layer exercised directly
 (e.g. against daim_synthetic_peer.py) without Os-Ken installed. See
@@ -37,7 +53,9 @@ remote/snapshot-entry result (from the transport's on_apply callback);
 "ready" and "no_rule" on top of these.
 """
 import ctypes
+import hashlib
 import json
+import os
 import pathlib
 import subprocess
 import threading
@@ -49,6 +67,35 @@ PORT_FLOOD = 0xFFFB
 PORT_NONE = 0xFFFE
 
 APPLY_RESULT_NAMES = ["new", "updated", "duplicate", "stale_rejected", "ownership_conflict", "invalid"]
+ABLATIONS = ("none", "no_snapshot", "no_version_check", "lww_conflict", "no_host_port_filter")
+
+
+def ablation_from_env(environ=None):
+    """The DAIM_ABLATION value, normalized; raises ValueError on an unknown
+    one (the C parser would silently treat it as "none")."""
+    value = (os.environ if environ is None else environ).get("DAIM_ABLATION", "") or "none"
+    if value not in ABLATIONS:
+        raise ValueError(f"unknown DAIM_ABLATION={value!r}; expected one of {ABLATIONS}")
+    return value
+
+
+def p3_observe_from_env(environ=None):
+    return (os.environ if environ is None else environ).get("DAIM_P3_OBSERVE", "") == "1"
+
+
+def canonical_entry(entry):
+    """One record's identity and content, as the P3 E2 digest uses it."""
+    return (entry["mac"], int(entry["origin_node_id"]), int(entry["owner_epoch"]),
+            int(entry["sequence"]), int(entry["owner_dpid"]), int(entry["owner_port"]))
+
+
+def canonical_digest(entries):
+    """SHA-256 over the sorted canonical records, one line each:
+    mac,origin,epoch,sequence,owner_dpid,owner_port. Order-independent, so a
+    node's table and an independently computed reference set compare equal
+    exactly when they hold the same records."""
+    lines = sorted("%s,%d,%d,%d,%d,%d" % canonical_entry(e) for e in entries)
+    return hashlib.sha256("".join(line + "\n" for line in lines).encode("ascii")).hexdigest()
 
 # Under Os-Ken, eventlet.monkey_patch(thread=True) (os_ken/lib/hub.py) makes
 # threading.Lock a greenlet-cooperative lock, not a real OS mutex. emit() is
@@ -164,6 +211,7 @@ APPLY_EVENT_CFUNC = ctypes.CFUNCTYPE(
 LIFECYCLE_EVENT_CFUNC = ctypes.CFUNCTYPE(
     None, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_uint64
 )
+SNAPSHOT_EMIT_CFUNC = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(HostLocation))
 
 
 class TransportCallbacks(ctypes.Structure):
@@ -182,6 +230,10 @@ class DistributedNode:
                  peer_listen_port, host_port=HOST_PORT):
         if not LIB_PATH.exists():
             raise FileNotFoundError(f"{LIB_PATH} not found; run `make all` in implementation/ first")
+        self.node_id = node_id
+        self.ablation = ablation_from_env()
+        self.observe = p3_observe_from_env()
+        self._last_local_identity = {}
         self.lib = ctypes.CDLL(str(LIB_PATH))
         self._configure_signatures()
 
@@ -228,6 +280,8 @@ class DistributedNode:
         )
         if rc != 0:
             raise RuntimeError("daim_distributed_learning_app_init failed")
+        if self.observe:
+            emit("config", node_id=node_id, owner_epoch=owner_epoch, ablation=self.ablation)
 
     def _configure_signatures(self):
         self.lib.daim_init.restype = ctypes.c_uint16
@@ -253,6 +307,10 @@ class DistributedNode:
             ctypes.POINTER(ctypes.c_uint64), ctypes.c_size_t,
             ctypes.c_uint16, ctypes.c_uint16, ctypes.c_void_p,
         ]
+        self.lib.daim_host_lookup.restype = ctypes.c_int
+        self.lib.daim_host_lookup.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.POINTER(HostLocation)]
+        self.lib.daim_host_export_snapshot.restype = ctypes.c_int
+        self.lib.daim_host_export_snapshot.argtypes = [SNAPSHOT_EMIT_CFUNC, ctypes.c_void_p]
         self.lib.daim_distributed_learning_app_packet_in.restype = ctypes.c_uint16
         self.lib.daim_distributed_learning_app_packet_in.argtypes = [
             ctypes.c_char_p, ctypes.POINTER(NoRulePacketInfo),
@@ -289,5 +347,52 @@ class DistributedNode:
         info.mac_src = (ctypes.c_uint8 * MAC_ADDR_LEN)(*mac_src)
         info.mac_dst = (ctypes.c_uint8 * MAC_ADDR_LEN)(*mac_dst)
         info.ethernet_type = ethernet_type
-        return self.lib.daim_distributed_learning_app_packet_in(bridge.encode("ascii"), ctypes.byref(info))
+        out_port = self.lib.daim_distributed_learning_app_packet_in(bridge.encode("ascii"), ctypes.byref(info))
+        if self.observe:
+            self._emit_local_learn(mac_src, in_port)
+        return out_port
+
+    def lookup(self, mac):
+        """The held record for `mac` (list of 6 ints) as a dict, or None."""
+        loc = HostLocation()
+        mac_arr = (ctypes.c_uint8 * MAC_ADDR_LEN)(*mac)
+        if self.lib.daim_host_lookup(mac_arr, ctypes.byref(loc)) != 1:
+            return None
+        return loc.to_dict()
+
+    def _emit_local_learn(self, mac_src, in_port):
+        # Observation only (DAIM_P3_OBSERVE=1): if this Packet-In left a
+        # locally owned record with a new identity, log that identity. A
+        # Packet-In that did not learn (transit port, A4 off) leaves the
+        # identity unchanged and logs nothing.
+        rec = self.lookup(mac_src)
+        if not rec or not rec["is_local"] or rec["origin_node_id"] != self.node_id:
+            return
+        identity = (rec["owner_epoch"], rec["sequence"])
+        if self._last_local_identity.get(rec["mac"]) == identity:
+            return
+        self._last_local_identity[rec["mac"]] = identity
+        emit("local_learn", in_port=in_port, **rec)
+
+    def export_table(self):
+        """Every held record, as dicts (a copy taken under the table lock)."""
+        entries = []
+
+        def _collect(_context, loc_ptr):
+            entries.append(loc_ptr.contents.to_dict())
+
+        cb = SNAPSHOT_EMIT_CFUNC(_collect)
+        if self.lib.daim_host_export_snapshot(cb, None) < 0:
+            raise RuntimeError("daim_host_export_snapshot failed")
+        return entries
+
+    def dump_table(self, token, include_entries_up_to=256):
+        """Emit one "table_dump" event: record count, canonical digest, and
+        the records themselves when there are at most include_entries_up_to
+        of them (large populated tables log only count and digest)."""
+        entries = self.export_table()
+        fields = {"token": token, "count": len(entries), "digest": canonical_digest(entries)}
+        if len(entries) <= include_entries_up_to:
+            fields["entries"] = entries
+        emit("table_dump", **fields)
 

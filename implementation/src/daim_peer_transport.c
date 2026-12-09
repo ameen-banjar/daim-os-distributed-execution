@@ -2,6 +2,7 @@
 
 #include "daim_peer_transport.h"
 #include "daim_peer_protocol.h"
+#include "daim_ablation.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -73,6 +74,7 @@ struct daim_peer_transport {
     struct daim_peer_transport_callbacks callbacks;
     struct daim_peer_transport_stats stats;
     uint64_t next_message_id;
+    enum daim_ablation ablation; /* read once at create (v1.5.0, P3 E1) */
 };
 
 struct dial_thread_arg {
@@ -285,6 +287,10 @@ static int serve_snapshot_request(struct daim_peer_transport *t, struct connecti
     uint8_t count_buf[4];
     int count;
     daim_peer_encode_snapshot_begin(count_buf, 0); /* count filled in after export */
+    /* A1 (ablation only): serve an empty snapshot (END with no entries). */
+    if (t->ablation == DAIM_ABLATION_NO_SNAPSHOT) {
+        return send_framed(t, conn, DAIM_PEER_MSG_STATE_SNAPSHOT_END, NULL, 0);
+    }
     count = daim_host_export_snapshot(snapshot_emit, &ctx);
     if (count < 0 || ctx.failed) {
         return -1;
@@ -349,6 +355,10 @@ static int exchange_snapshots(struct daim_peer_transport *t, struct connection *
             struct daim_host_location loc;
             enum daim_host_apply_result result;
             if (daim_peer_decode_host_location(payload, hdr.payload_length, &loc) != 0) {
+                break;
+            }
+            /* A1 (ablation only): import nothing from a peer's snapshot. */
+            if (t->ablation == DAIM_ABLATION_NO_SNAPSHOT) {
                 break;
             }
             result = daim_host_import_snapshot_entry(&loc);
@@ -725,6 +735,7 @@ struct daim_peer_transport *daim_peer_transport_create(
         pthread_mutex_init(&t->conns[i].send_lock, NULL);
     }
     t->node_id = node_id;
+    t->ablation = daim_ablation_from_env();
     t->owner_epoch = owner_epoch;
     if (callbacks) {
         t->callbacks = *callbacks;
