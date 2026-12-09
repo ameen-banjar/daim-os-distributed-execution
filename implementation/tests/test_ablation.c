@@ -146,6 +146,9 @@ static void test_a4_no_host_port_filter(void)
         daim_distributed_learning_app_stats(&st);
         assert(st.local_hosts_learned == (mode ? 1u : 0u));
         assert(daim_host_lookup(TRANSIT, NULL) == mode);
+        /* freed before the next iteration re-initializes the app with a new
+           adapter; nothing uses the old one in between */
+        adapter.ops->destroy(&adapter);
     }
 }
 
