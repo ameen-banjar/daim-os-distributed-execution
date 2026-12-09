@@ -145,7 +145,7 @@ def chain_ports(node_id, n=N_NODES):
 
 
 class NodeProcess:
-    def __init__(self, node_id, owner_epoch=DEFAULT_OWNER_EPOCH, peer_addrs=None):
+    def __init__(self, node_id, owner_epoch=DEFAULT_OWNER_EPOCH, peer_addrs=None, extra_env=None):
         self.node_id = node_id
         port_lower, port_higher = chain_ports(node_id)
         env = dict(os.environ)
@@ -162,6 +162,8 @@ class NodeProcess:
         if DUMP_DIR is not None:
             self.dump_request_file = DUMP_DIR / f"dump_request_node{node_id}"
             env["DAIM_DUMP_REQUEST_FILE"] = str(self.dump_request_file)
+        if extra_env:  # v1.5.0: per-node settings, e.g. DAIM_EPOCH_FILE (P3 E4)
+            env.update(extra_env)
         self.ofp_port = OFP_BASE_PORT + node_id
         self.peer_port = PEER_BASE_PORT + node_id
         self.proc = subprocess.Popen(
@@ -227,7 +229,12 @@ class NodeProcess:
                 self.proc.kill()
 
 
-def start_cluster(owner_epochs=None):
+def peer_addrs_for(node_id, n=N_NODES):
+    """The i<j dial rule (see start_cluster): node i dials every j > i."""
+    return [f"127.0.0.1:{PEER_BASE_PORT + j}" for j in range(node_id + 1, n + 1)]
+
+
+def start_cluster(owner_epochs=None, extra_env_by_node=None):
     """Each unordered pair {i, j} gets exactly one TCP connection: node i
     dials node j only when i < j. This is a deliberate change from a
     naive "every node dials every other node" full mesh, which would give
@@ -240,10 +247,8 @@ def start_cluster(owner_epochs=None):
     so a single iptables rule on its listen port is a complete, correct
     partition -- see gate_g6."""
     owner_epochs = owner_epochs or {i: DEFAULT_OWNER_EPOCH for i in range(1, N_NODES + 1)}
-    peer_addrs_by_node = {
-        i: [f"127.0.0.1:{PEER_BASE_PORT + j}" for j in range(i + 1, N_NODES + 1)]
-        for i in range(1, N_NODES + 1)
-    }
+    peer_addrs_by_node = {i: peer_addrs_for(i) for i in range(1, N_NODES + 1)}
+    extra_env_by_node = extra_env_by_node or {}
     # Staggered, not simultaneous: spawning all 4 osken-manager processes
     # (each an eventlet reactor plus several native pthreads from the
     # ctypes-backed peer transport) at the same instant, alongside Mininet/
@@ -255,7 +260,7 @@ def start_cluster(owner_epochs=None):
     # exchange on every configured peer).
     nodes = {}
     for i in range(1, N_NODES + 1):
-        nodes[i] = NodeProcess(i, owner_epochs[i], peer_addrs_by_node[i])
+        nodes[i] = NodeProcess(i, owner_epochs[i], peer_addrs_by_node[i], extra_env_by_node.get(i))
         time.sleep(0.5)
     # If any node fails to become ready below, this function raises before
     # returning -- so `nodes = start_cluster()` in main() never completes

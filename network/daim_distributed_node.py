@@ -33,6 +33,12 @@ environment gives exactly the v1.4.0 behavior and event stream:
                            daim_ablation.h). An unknown value is refused
                            here at start-up instead of silently running the
                            control.
+  DAIM_EPOCH_FILE          Optional durable owner epoch (P3 E4). When set,
+                           the epoch is stored + 1 from this file, written
+                           back with fsync before the node learns or dials
+                           (daim_epoch_store.h), and DAIM_OWNER_EPOCH is
+                           ignored. Any storage failure raises
+                           EpochStoreError: the node refuses to start.
   DAIM_P3_OBSERVE          "1" adds observation-only events: "config" at
                            start, "local_learn" with the identity (origin,
                            epoch, sequence) of every local learn, and
@@ -77,6 +83,11 @@ def ablation_from_env(environ=None):
     if value not in ABLATIONS:
         raise ValueError(f"unknown DAIM_ABLATION={value!r}; expected one of {ABLATIONS}")
     return value
+
+
+class EpochStoreError(RuntimeError):
+    """The durable epoch could not be read, parsed or stored; the node must
+    not start (never fall back to a default epoch)."""
 
 
 def p3_observe_from_env(environ=None):
@@ -234,8 +245,20 @@ class DistributedNode:
         self.ablation = ablation_from_env()
         self.observe = p3_observe_from_env()
         self._last_local_identity = {}
+        self.epoch_file = os.environ.get("DAIM_EPOCH_FILE") or None
         self.lib = ctypes.CDLL(str(LIB_PATH))
         self._configure_signatures()
+
+        # Durable epoch first: before the state table, the transport (which
+        # dials peers) or the learning app (which learns) exist.
+        if self.epoch_file:
+            stored = ctypes.c_uint64(0)
+            if self.lib.daim_epoch_store_advance(self.epoch_file.encode(), ctypes.byref(stored)) != 0:
+                emit("epoch_store_error", node_id=node_id, epoch_file=self.epoch_file)
+                raise EpochStoreError(f"cannot advance durable epoch in {self.epoch_file}")
+            owner_epoch = stored.value
+            emit("epoch_store", node_id=node_id, epoch_file=self.epoch_file, owner_epoch=owner_epoch)
+        self.owner_epoch = owner_epoch
 
         if self.lib.daim_host_state_init(ctypes.c_uint64(node_id), ctypes.c_uint64(owner_epoch)) != 0:
             raise RuntimeError("daim_host_state_init failed")
@@ -285,6 +308,8 @@ class DistributedNode:
 
     def _configure_signatures(self):
         self.lib.daim_init.restype = ctypes.c_uint16
+        self.lib.daim_epoch_store_advance.restype = ctypes.c_int
+        self.lib.daim_epoch_store_advance.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_uint64)]
         self.lib.daim_host_state_init.restype = ctypes.c_int
         self.lib.daim_host_state_init.argtypes = [ctypes.c_uint64, ctypes.c_uint64]
 

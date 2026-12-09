@@ -41,7 +41,8 @@ from os_ken.controller.handler import CONFIG_DISPATCHER, MAIN_DISPATCHER, set_ev
 from os_ken.ofproto import ofproto_v1_3
 from os_ken.lib.packet import packet, ethernet
 
-from daim_distributed_node import DistributedNode, PORT_FLOOD, PORT_NONE, emit, mac_str_to_bytes
+from daim_distributed_node import (DistributedNode, EpochStoreError, PORT_FLOOD, PORT_NONE, emit,
+                                   mac_str_to_bytes)
 
 NODE_ID = int(os.environ["DAIM_NODE_ID"])
 OWNER_EPOCH = int(os.environ["DAIM_OWNER_EPOCH"])
@@ -74,8 +75,14 @@ class DistributedNodeController(app_manager.OSKenApp):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.node = DistributedNode(NODE_ID, OWNER_EPOCH, CHAIN_ORDER,
-                                     PORT_TOWARD_LOWER, PORT_TOWARD_HIGHER, PEER_LISTEN_PORT)
+        try:
+            self.node = DistributedNode(NODE_ID, OWNER_EPOCH, CHAIN_ORDER,
+                                         PORT_TOWARD_LOWER, PORT_TOWARD_HIGHER, PEER_LISTEN_PORT)
+        except EpochStoreError:
+            # Refuse to start (P3 E4): exit at once with a non-zero status,
+            # before any peer is dialed or anything is learned.
+            sys.stdout.flush()
+            os._exit(3)
         if PEER_BARRIER_FILE:
             threading.Thread(target=self._dial_peers_after_barrier, daemon=True).start()
         else:
