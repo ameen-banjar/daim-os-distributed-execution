@@ -17,7 +17,9 @@ itself parses):
   at the same barrier-release instant the harness begins timing from, not
   whenever each node process happens to finish its own staged launch.
 
-  DAIM_DUMP_REQUEST_FILE (optional, v1.5.0; used only with DAIM_P3_OBSERVE=1)
+  DAIM_PRELOAD_K (optional, v1.5.0, P3 E2) -- pre-load this many synthetic
+  local records before the switch connects and before any peer is dialed.
+  DAIM_DUMP_REQUEST_FILE (optional, v1.5.0)
   -- path the harness writes a token into; each time the token changes,
   this node emits one "table_dump" event carrying that token (observation
   only; see DistributedNode.dump_table).
@@ -67,6 +69,9 @@ PEER_ADDRS = [a for a in os.environ.get("DAIM_PEER_ADDRS", "").split(",") if a]
 PEER_BARRIER_FILE = os.environ.get("DAIM_PEER_BARRIER_FILE")
 PEER_BARRIER_POLL_S = 0.01
 DUMP_REQUEST_FILE = os.environ.get("DAIM_DUMP_REQUEST_FILE")
+# P3 E2 (v1.5.0): number of synthetic local records to pre-load at start,
+# before the switch connects and before any peer is dialed. 0/unset: none.
+PRELOAD_K = int(os.environ.get("DAIM_PRELOAD_K", "0") or 0)
 DUMP_REQUEST_POLL_S = 0.02
 
 
@@ -83,6 +88,11 @@ class DistributedNodeController(app_manager.OSKenApp):
             # before any peer is dialed or anything is learned.
             sys.stdout.flush()
             os._exit(3)
+        if PRELOAD_K > 0:
+            t_start = time.monotonic()
+            count = self.node.preload(PRELOAD_K)
+            emit("preload_done", node_id=NODE_ID, k=PRELOAD_K, record_count=count,
+                 duration_s=time.monotonic() - t_start)
         if PEER_BARRIER_FILE:
             threading.Thread(target=self._dial_peers_after_barrier, daemon=True).start()
         else:
@@ -92,7 +102,7 @@ class DistributedNodeController(app_manager.OSKenApp):
         self.dpid_to_bridge = {}
         self._table_miss_installed = threading.Event()
         threading.Thread(target=self._announce_when_ready, daemon=True).start()
-        if DUMP_REQUEST_FILE and self.node.observe:
+        if DUMP_REQUEST_FILE:
             threading.Thread(target=self._serve_dump_requests, daemon=True).start()
 
     def _serve_dump_requests(self):

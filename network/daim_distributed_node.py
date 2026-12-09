@@ -39,6 +39,17 @@ environment gives exactly the v1.4.0 behavior and event stream:
                            (daim_epoch_store.h), and DAIM_OWNER_EPOCH is
                            ignored. Any storage failure raises
                            EpochStoreError: the node refuses to start.
+  DAIM_EXPECTED_TOTAL      P3 E2: the reference record total. After every
+                           imported snapshot the node compares its record
+                           count with it; the first time they are equal it
+                           emits "table_complete" with its canonical digest
+                           (daim_host_count, canonical_digest). Unset or 0:
+                           off.
+  DAIM_SUPPRESS_APPLY_EVENTS  P3 E2: "1" registers no per-entry apply
+                           callback, so no "apply" event is written (the
+                           transport skips a NULL callback). Used only for
+                           populated-state scaling, where per-entry JSON
+                           output would dominate the measured time.
   DAIM_P3_OBSERVE          "1" adds observation-only events: "config" at
                            start, "local_learn" with the identity (origin,
                            epoch, sequence) of every local learn, and
@@ -65,6 +76,7 @@ import os
 import pathlib
 import subprocess
 import threading
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIB_PATH = ROOT / "implementation" / "build" / "libdaim_distributed.so"
@@ -123,9 +135,10 @@ def canonical_digest(entries):
 # no-Os-Ken-required design (see module docstring).
 try:
     import eventlet.patcher
-    _print_lock = eventlet.patcher.original("threading").Lock()
+    _real_threading = eventlet.patcher.original("threading")
 except ImportError:
-    _print_lock = threading.Lock()
+    _real_threading = threading
+_print_lock = _real_threading.Lock()
 
 
 def emit(event, **fields):
@@ -225,6 +238,20 @@ LIFECYCLE_EVENT_CFUNC = ctypes.CFUNCTYPE(
 SNAPSHOT_EMIT_CFUNC = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(HostLocation))
 
 
+class TransportStats(ctypes.Structure):
+    """Mirrors struct daim_peer_transport_stats (daim_peer_transport.h)."""
+    _fields_ = [(name, ctypes.c_uint64) for name in (
+        "active_connections", "configured_peers", "messages_sent", "bytes_sent",
+        "messages_received", "bytes_received", "reconnect_attempts",
+        "snapshot_entries_sent", "snapshot_entries_received",
+        "deferred_updates_replayed", "deferred_updates_overflow_forced_reconnects")]
+
+
+def preload_mac(node_id, j):
+    """P3 E2 pre-load key j (1-based) of origin node_id: 02:c0:00:<i>:<j>."""
+    return [0x02, 0xC0, 0x00, node_id, (j >> 8) & 0xFF, j & 0xFF]
+
+
 class TransportCallbacks(ctypes.Structure):
     _fields_ = [
         ("on_apply", APPLY_EVENT_CFUNC),
@@ -246,6 +273,10 @@ class DistributedNode:
         self.observe = p3_observe_from_env()
         self._last_local_identity = {}
         self.epoch_file = os.environ.get("DAIM_EPOCH_FILE") or None
+        self.host_port = host_port
+        self.expected_total = int(os.environ.get("DAIM_EXPECTED_TOTAL", "0") or 0)
+        self._complete_lock = _real_threading.Lock()
+        self._complete_checked = False
         self.lib = ctypes.CDLL(str(LIB_PATH))
         self._configure_signatures()
 
@@ -279,7 +310,9 @@ class DistributedNode:
 
         self._on_apply_cb = APPLY_EVENT_CFUNC(self._on_apply)
         self._on_lifecycle_cb = LIFECYCLE_EVENT_CFUNC(self._on_lifecycle)
-        callbacks = TransportCallbacks(self._on_apply_cb, self._on_lifecycle_cb, None)
+        suppress_apply = os.environ.get("DAIM_SUPPRESS_APPLY_EVENTS", "") == "1"
+        callbacks = TransportCallbacks(APPLY_EVENT_CFUNC() if suppress_apply else self._on_apply_cb,
+                                       self._on_lifecycle_cb, None)
         self.transport = self.lib.daim_peer_transport_create(
             ctypes.c_uint64(node_id), ctypes.c_uint64(owner_epoch), ctypes.c_int(peer_listen_port),
             ctypes.byref(callbacks),
@@ -334,6 +367,10 @@ class DistributedNode:
         ]
         self.lib.daim_host_lookup.restype = ctypes.c_int
         self.lib.daim_host_lookup.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.POINTER(HostLocation)]
+        self.lib.daim_host_count.restype = ctypes.c_size_t
+        self.lib.daim_host_count.argtypes = []
+        self.lib.daim_peer_transport_get_stats.restype = None
+        self.lib.daim_peer_transport_get_stats.argtypes = [ctypes.c_void_p, ctypes.POINTER(TransportStats)]
         self.lib.daim_host_export_snapshot.restype = ctypes.c_int
         self.lib.daim_host_export_snapshot.argtypes = [SNAPSHOT_EMIT_CFUNC, ctypes.c_void_p]
         self.lib.daim_distributed_learning_app_packet_in.restype = ctypes.c_uint16
@@ -360,7 +397,49 @@ class DistributedNode:
              result=APPLY_RESULT_NAMES[result], **loc.to_dict())
 
     def _on_lifecycle(self, _context, event_name, peer_node_id, detail):
-        emit("lifecycle", name=event_name.decode(), peer_node_id=peer_node_id, detail=detail)
+        name = event_name.decode()
+        emit("lifecycle", name=name, peer_node_id=peer_node_id, detail=detail)
+        if self.expected_total and name == "snapshot_received":
+            self._check_complete()
+
+    def _check_complete(self):
+        # P3 E2: once, the first time the record count equals the reference
+        # total after an imported snapshot. The count is taken first and
+        # timed; the digest (over a copy of the table) is computed after.
+        with self._complete_lock:
+            if self._complete_checked:
+                return
+            count = self.lib.daim_host_count()
+            if count != self.expected_total:
+                return
+            t_count = time.monotonic()
+            self._complete_checked = True
+        entries = self.export_table()
+        emit("table_complete", count=len(entries), expected_total=self.expected_total,
+             digest=canonical_digest(entries), t_count_monotonic=t_count, t_emit_monotonic=time.monotonic())
+
+    def record_count(self):
+        return self.lib.daim_host_count()
+
+    def transport_stats(self):
+        st = TransportStats()
+        self.lib.daim_peer_transport_get_stats(self.transport, ctypes.byref(st))
+        return {name: getattr(st, name) for name, _ in TransportStats._fields_}
+
+    def preload(self, k):
+        """P3 E2: learn k synthetic local records through the normal local-
+        learn path (the learning app's Packet-In -> NO_RULE handler, on the
+        host port, destination broadcast so no flow is installed), in the
+        fixed order j = 1..k. Called before the switch connects and before
+        any peer is dialed, so the records get sequences 1..k. Returns the
+        record count afterwards."""
+        info = NoRulePacketInfo()
+        info.in_port = self.host_port
+        info.mac_dst = (ctypes.c_uint8 * MAC_ADDR_LEN)(*([0xFF] * MAC_ADDR_LEN))
+        for j in range(1, k + 1):
+            info.mac_src = (ctypes.c_uint8 * MAC_ADDR_LEN)(*preload_mac(self.node_id, j))
+            self.lib.daim_distributed_learning_app_packet_in(b"preload", ctypes.byref(info))
+        return self.record_count()
 
     def add_peer(self, host, port):
         if self.lib.daim_peer_transport_add_peer(self.transport, host.encode("ascii"), port) != 0:
@@ -414,12 +493,14 @@ class DistributedNode:
     def dump_table(self, token, include_entries_up_to=None):
         """Emit one "table_dump" event: record count, canonical digest, and
         the records themselves when there are at most include_entries_up_to
-        of them (large populated tables log only count and digest)."""
+        of them or the token ends in ":full" (large populated tables
+        otherwise log only count and digest)."""
         if include_entries_up_to is None:
             include_entries_up_to = int(os.environ.get("DAIM_DUMP_MAX_ENTRIES", "256"))
         entries = self.export_table()
-        fields = {"token": token, "count": len(entries), "digest": canonical_digest(entries)}
-        if len(entries) <= include_entries_up_to:
+        fields = {"token": token, "count": len(entries), "digest": canonical_digest(entries),
+                  "transport_stats": self.transport_stats()}
+        if len(entries) <= include_entries_up_to or token.endswith(":full"):
             fields["entries"] = entries
         emit("table_dump", **fields)
 
