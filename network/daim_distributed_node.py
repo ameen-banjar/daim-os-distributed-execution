@@ -411,10 +411,12 @@ class DistributedNode:
             raise RuntimeError("daim_host_export_snapshot failed")
         return entries
 
-    def dump_table(self, token, include_entries_up_to=256):
+    def dump_table(self, token, include_entries_up_to=None):
         """Emit one "table_dump" event: record count, canonical digest, and
         the records themselves when there are at most include_entries_up_to
         of them (large populated tables log only count and digest)."""
+        if include_entries_up_to is None:
+            include_entries_up_to = int(os.environ.get("DAIM_DUMP_MAX_ENTRIES", "256"))
         entries = self.export_table()
         fields = {"token": token, "count": len(entries), "digest": canonical_digest(entries)}
         if len(entries) <= include_entries_up_to:
