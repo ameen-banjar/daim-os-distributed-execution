@@ -1,6 +1,6 @@
 # Pre-specified protocols
 
-The five protocol files are reproduced byte for byte from the author's manuscript repository at the commit that froze it, before its harness code was written and before execution. The manuscript repository is private; the commit identifiers and times below are the freeze record.
+The protocol files are reproduced byte for byte from the author's manuscript repository at the commit that froze it, before its harness code was written and before execution. The manuscript repository is private; the commit identifiers and times below are the freeze record.
 
 | File | Freeze commit | Time (UTC+3) |
 |---|---|---|
@@ -9,6 +9,7 @@ The five protocol files are reproduced byte for byte from the author's manuscrip
 | `P1_1_NETEM_PROTOCOL.md` | d442d74e6429332836ab29a3b26f0dda3ae91ffa | 2026-11-09 14:38 |
 | `P1_2_G5_G8_PING_RECHECK_PROTOCOL.md` | e23a40610b7c79c364be735dd759cf182f1ea282 | 2026-11-29 23:00 |
 | `P2_1_POSTFIX_CONFIRMATION_PROTOCOL.md` | 2e94ea65b4ee41c7876010ee8a7714745325a111 | 2026-11-29 23:29 |
+| `P3_STRENGTHENING_PROTOCOL.md` (E0–E4, artifact v1.5.0) | 19064bd338c1b75264b2cc99b88c9460d21c1b85 | 2026-12-09 16:53 |
 | `G9_DEVIATIONS_D0_D1.md` | 563687501fff0ffb0496e7717f2cf3bb6f551b38 | 2026-11-09 10:18 |
 
 `G9_DEVIATIONS_D0_D1.md` is an excerpt (title changed, campaign placeholder dropped) of the deviation section of the G9 results note as committed before the G9 campaign started; the smoke-run notes in it were used only to debug the harness.
