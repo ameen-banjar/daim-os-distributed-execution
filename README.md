@@ -12,6 +12,40 @@ related work on autonomous link recovery, cross-environment reproducibility,
 policy-conflict resolution, and intent assurance are separate, independent
 contributions with their own artifacts, not included here.
 
+## v1.5.0 (2026-12-10): strengthening experiments E0-E4 (P3)
+
+Four experiments answer the objections a reviewer is most likely to raise, plus a re-test of the
+listed gates on the new code. The protocol was frozen before any harness code was written
+(`protocols/P3_STRENGTHENING_PROTOCOL.md`), and a pre-run note fixed what it left open (seeds
+20261209, harness details, smoke-run record; `protocols/P3_PRE_RUN_NOTES.md`). Every new behavior
+is behind an environment variable whose default is the v1.4.0 behavior.
+
+- **Code.** `DAIM_ABLATION` (`implementation/include/daim_ablation.h`) selects one of four
+  ablations: `no_snapshot`, `no_version_check`, `lww_conflict`, `no_host_port_filter`.
+  `DAIM_EPOCH_FILE` (`implementation/src/daim_epoch_store.c`) gives a node a durable epoch: stored
+  value + 1, written back with `fsync` of the file and its directory before the node learns or
+  dials; an unreadable or unwritable file stops the node (no fallback). New unit tests
+  `tests/test_ablation.c` and `tests/test_epoch_store.c`; `make check`, ASan/UBSan/LSan, and TSan
+  are clean in the Linux VM.
+- **Harnesses.** G6K and G8L (`network/distributed_prototype_gate.py --g6k --g8l`), G10 restart
+  (`network/restart_gate_g10.py`), G9X multi-origin churn (`network/churn_gate_g9x.py`,
+  `network/g9x_eval.py`), G7P populated-state scaling (`network/populated_scaling_g7p.py`), and the
+  campaign driver `network/p3_campaign.py` (shuffled blocks, resumable, infra-fault-only retries).
+- **Campaign.** `results/network/distributed/p3/campaign_20261209T142452Z/` (840 repetitions, all
+  completed on the first attempt; E0's G9 part is in `results/network/distributed/g9/campaign_20261209T144237Z/`).
+  Results note: `results/network/distributed/p3/P3_RESULTS.md`. Smoke runs (harness debugging
+  only, never pooled): `results/network/distributed/p3/smoke/`.
+- **Results.** E0: every gate 30/30 and every timing inside its band. E1: each of the four
+  mechanisms necessary in its tested scenario. E3: G9X passed C1-C4 for every origin in 150/150.
+  E2: all 300 populated bring-ups digest-verified (N = 32, L = 3968: median 1.47 s). E4: with the
+  epoch file, the restarted node's new update won at every node in 30/30. **Two predictions
+  failed** and are reported: E4 R0 final record 15/30 (an idle peer link was never declared broken,
+  so node 4 missed a snapshot), and E2 P2 at N = 4 (0.6 ms, overlapping CIs).
+- **Analysis.** `analysis/p3_e1_ablation.py`, `p3_e4_restart.py`, `p3_e3_churn.py`,
+  `p3_e2_scaling.py` (writes `analysis/p3/e2_table6.csv`, the paper's Table 8), and
+  `analysis/figure3_p3_scaling.py` (the paper's Figure 3, `analysis/p3/figure3_p3.*`). Each takes
+  the campaign directory as its argument.
+
 ## v1.4.0 (2026-11-30): transport window fixed; every campaign re-run
 
 The same external audit found a window in the peer transport (defect 9 in the paper). A node took
