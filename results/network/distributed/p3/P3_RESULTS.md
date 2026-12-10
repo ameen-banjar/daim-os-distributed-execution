@@ -51,7 +51,11 @@ slow mode is the 1 s SYN retransmission recorded in pre-run note D-P3-4.
 | A3 `lww_conflict` | winner equals the later learner | ≥ 27/30 | 30/30 | holds |
 | A4 `no_host_port_filter` | ≥ 1 spurious `ownership_conflict` per repetition | 30/30 | 30/30 | holds |
 
-Hence, each of the four mechanisms is **necessary in the tested scenario**, by the frozen rule.
+Hence, by the frozen rule, the snapshot exchange (A1), duplicate and stale rejection (A2), and the
+host-port filter (A4) are each **necessary in the tested scenario**. A3's prediction concerned the
+alternative policy and held (last-writer-wins made the nodes agree), so A3 shows a trade-off between
+two conflict policies, not that conflict rejection is necessary. (Corrected 2026-12-10 after an
+external review; the first version of this note said all four were necessary.)
 
 Secondary outcomes:
 
@@ -90,8 +94,12 @@ was 21, 22 or 23, not always 21. The node also learns from frames other than h2'
 protocol requires.
 
 **Why the R0 final-record prediction failed.** In all 15 failing repetitions, receivers 1 and 3
-held the pre-restart record, but node 4 held the post-restart record. The post-restart record is
-the newer location, but its identity carries the same epoch and a lower sequence.
+held the pre-restart record, but node 4 held the post-restart record. h2 sent X from the same port
+before and after the restart, so both records name the same location; the post-restart record differs
+only in its identity, which carries the same epoch and a lower sequence. Counted over all four nodes,
+the restarted origin (which always held the post-restart record) disagreed with at least one receiver
+in 30/30 R0 repetitions; among receivers 1, 3 and 4 alone, they disagreed in 15/30. In R1 all four
+agreed in 30/30. (Node sets made explicit 2026-12-10 after an external review.)
 The protocol assumed that, after the firewall rule is removed, node 4 resynchronizes with nodes 1
 and 3, which hold the pre-restart record. However, the raw events show that this did not always
 happen. Counting the snapshots node 4 received after X was first learned and before the deadline
@@ -122,7 +130,7 @@ and 3 to node 4 often carried nothing during the block and stayed "connected". T
   The nodes disagreed at the deadline. Nothing in v1.5.0 repairs this until some later reconnect.
 
 So R0 shows a worse outcome than the frozen prediction expected. Without the epoch file, nodes 1
-and 3 stay on the outdated pre-restart location (30/30), as predicted. Also, a node that missed
+and 3 keep the older pre-restart record (30/30), as predicted. Also, a node that missed
 the pre-restart update adopts the post-restart record, so the cluster disagrees about the key. With
 the epoch file (R1), every receiver ends on the post-restart record in 30/30, whichever path
 delivered it. The R1 claim therefore stands with the frozen scope: one process restart, with its

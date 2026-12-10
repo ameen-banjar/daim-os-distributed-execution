@@ -35,12 +35,16 @@ is behind an environment variable whose default is the v1.4.0 behavior.
   completed on the first attempt; E0's G9 part is in `results/network/distributed/g9/campaign_20261209T144237Z/`).
   Results note: `results/network/distributed/p3/P3_RESULTS.md`. Smoke runs (harness debugging
   only, never pooled): `results/network/distributed/p3/smoke/`.
-- **Results.** E0: every gate 30/30 and every timing inside its band. E1: each of the four
-  mechanisms necessary in its tested scenario. E3: G9X passed C1-C4 for every origin in 150/150.
+- **Results.** E0: every gate 30/30 and every timing inside its band. E1: the snapshot exchange,
+  duplicate and stale rejection, and the host-port filter each necessary in its tested scenario;
+  replacing conflict rejection with last-writer-wins made the nodes agree, so A3 shows a trade-off
+  between two conflict policies, not that rejection is necessary. E3: G9X passed C1-C4 for every origin in 150/150.
   E2: all 300 populated bring-ups digest-verified (N = 32, L = 3968: median 1.47 s). E4: with the
-  epoch file, the restarted node's new update won at every node in 30/30. **Two predictions
-  failed** and are reported: E4 R0 final record 15/30 (an idle peer link was never declared broken,
-  so node 4 missed a snapshot), and E2 P2 at N = 4 (0.6 ms, overlapping CIs).
+  epoch file, all four nodes held the post-restart record in 30/30. **Two predictions
+  failed** and are reported: E4 R0 final record 15/30: the restarted origin disagreed with at least
+  one receiver in 30/30, and receivers 1, 3, and 4 disagreed with each other in 15/30 (an idle peer
+  link was never declared broken, so node 4 missed a snapshot; h2 used the same port before and
+  after the restart, so the records differ in version, not location), and E2 P2 at N = 4 (0.6 ms, overlapping CIs).
 - **Analysis.** `analysis/p3_e1_ablation.py`, `p3_e4_restart.py`, `p3_e3_churn.py`,
   `p3_e2_scaling.py` (writes `analysis/p3/e2_table6.csv`, the paper's Table 8), and
   `analysis/figure3_p3_scaling.py` (the paper's Figure 3, `analysis/p3/figure3_p3.*`). Each takes
