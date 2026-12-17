@@ -12,11 +12,65 @@ related work on autonomous link recovery, cross-environment reproducibility,
 policy-conflict resolution, and intent assurance are separate, independent
 contributions with their own artifacts, not included here.
 
+## v1.5.1 (2026-12-17): documentation corrections; no system code or data changed
+
+An internal review of the manuscript against this repository found that the README still pointed to
+older runs, and that some notes overstated what the commit history shows. This version corrects the
+documentation and adds one analysis script. The C code, the harnesses, and every result file are
+unchanged from v1.5.0.
+
+- **Where each result comes from.** The table below maps every result in the paper to its run
+  folder and the command that regenerates it. Earlier README sections describe each version as it
+  was released, so their commands regenerate the runs of that time, not necessarily the ones the
+  paper reports.
+- **Repetition count.** The P3 campaign ran 900 repetitions: E0 60, and 840 for E1-E4 (E1 180,
+  E4 60, E3 150, E2 450). E1 has six arms of 30, because A1 ran twice (G6K and G9). The v1.5.0
+  notes said "840 repetitions" for the whole campaign folder, which also holds E0.
+- **Protocol freezes.** The commit history shows that each protocol was committed before its
+  harness code was committed and before its first repetition. It does not show when the harness
+  code was written. Hence, the notes now say "frozen before execution", which the record supports.
+  The protocol files themselves are unchanged.
+- **G10 key count.** `analysis/p3_e4_key_count.py` counts the restarted origin's 20 other
+  pre-restart keys in every node's final table. Node 4 missed all 20 in 27 of 60 repetitions, and
+  the restarted origin held none of them in 60/60. See `P3_RESULTS.md`, section E4.
+- **v1.5.0 archive.** The Zenodo archive of v1.5.0 (doi:10.5281/zenodo.25034475) holds the notes
+  as first released. Two of their statements were corrected on 2026-12-10 (commit 70a3426): the E1
+  ablation shows three mechanisms necessary, not four (A3 shows a trade-off between two conflict
+  policies), and the E4 node sets. This version archives the corrected text.
+- **Citation.** `CITATION.cff` now carries the concept DOI (doi:10.5281/zenodo.21878193), which
+  always resolves to the latest version. Each version's own DOI is on its Zenodo page.
+
+### Where each result in the paper comes from
+
+Paths are under `results/network/distributed/` unless stated. "v1.4.0" runs used the transport of
+that version; "v1.5.0" runs used the P3 code, whose new behaviors are off by default. Run every
+command from the repository root inside the VM, after building the C library
+(`make -C implementation all`).
+
+| Paper result | Run (version) | Regenerate the reported values |
+|---|---|---|
+| Tables 2 and 3, Section 6.3 (G1-G6, G8, 30 repetitions) | `campaign_distributed_20261129T202953Z.json` with its `_raw_` and `_manifest_` files; run record `p21_postfix/run_20261129T202953Z/` (v1.4.0) | the summary file holds the medians and CIs; rerun with `network/run_p21_postfix.sh` |
+| Table 4 (G9) | `g9/campaign_20261129T204725Z/` (v1.4.0) | `g9_campaign_summary.json`; final-state time: `python3 analysis/g9_final_state_time.py results/network/distributed/g9/campaign_20261129T204725Z` |
+| Table 5 (netem, 240 repetitions) | `p11_netem/campaign_20261129T213612Z/` (v1.4.0) | `p11_campaign_summary.json`; rerun with `network/run_p11_campaign.sh`, summarize with `network/p11_campaign_summary.py` |
+| Table 6 (G9X) | `p3/campaign_20261209T142452Z/E3/` (v1.5.0) | `python3 analysis/p3_e3_churn.py results/network/distributed/p3/campaign_20261209T142452Z` |
+| Table 7 (G7 startup, N = 2..32) | `scaling_summary_g7_20261129T205502Z.json` (v1.4.0) | `python3 analysis/figure3_g7_scaling.py results/network/distributed/scaling_summary_g7_20261129T205502Z.json <out>` |
+| Table 8 and Figure 3 (G7P) | `p3/campaign_20261209T142452Z/E2/` (v1.5.0) | `python3 analysis/p3_e2_scaling.py <campaign>`; Figure 3: `python3 analysis/figure3_p3_scaling.py results/network/distributed/scaling_summary_g7_20261129T205502Z.json <campaign> <out_stem>` |
+| Table 9, single-Core column | `results/network/single_core_corrected/official_20261109T062358Z/` | `daim02_single_core_summary.json`, from `network/daim02_single_core_corrected_summary.py` |
+| Table 9, no-exchange column | `gate_results_no_exchange_20260810T142307Z.json` and its 30 `raw_events_no_exchange_20260810T142307Z_rep*.jsonl` files (2026-08-10; the two-repetition run `20260810T134007Z` was a harness check) | `cd network && sudo python3 gate_no_exchange.py --repetitions 30` |
+| Table 11 (ablation, G6K and G8L) | `p3/campaign_20261209T142452Z/E1/` (v1.5.0) | `python3 analysis/p3_e1_ablation.py <campaign>` |
+| Table 12 (G10 restart) | `p3/campaign_20261209T142452Z/E4/` (v1.5.0) | `python3 analysis/p3_e4_restart.py <campaign>`; key count: `python3 analysis/p3_e4_key_count.py <campaign>` |
+| Section 6.3, re-test on v1.5.0 (E0) | `p3/campaign_20261209T142452Z/E0/`, `campaign_distributed_20261209T142452Z.json`, and `g9/campaign_20261209T144237Z/` | `E0/g1_g8_stdout.txt` and `E0/g9_stdout.txt` hold the summaries |
+| The whole P3 campaign | `p3/campaign_20261209T142452Z/` | `cd network && sudo nice -n 10 python3 p3_campaign.py --out <dir>` (shuffled blocks, resumable) |
+
+`<campaign>` is `results/network/distributed/p3/campaign_20261209T142452Z`. The post-hoc identity
+checks of Sections 6.3 and 6.4 and the retransmission probe of Section 6.3.2 are supplementary files
+of the paper, not part of this repository.
+
 ## v1.5.0 (2026-12-10): strengthening experiments E0-E4 (P3)
 
 Four experiments answer the objections a reviewer is most likely to raise, plus a re-test of the
-listed gates on the new code. The protocol was frozen before any harness code was written
-(`protocols/P3_STRENGTHENING_PROTOCOL.md`), and a pre-run note fixed what it left open (seeds
+listed gates on the new code. The protocol was frozen before execution, and committed before any harness
+code was committed (`protocols/P3_STRENGTHENING_PROTOCOL.md`; wording corrected in v1.5.1), and a pre-run note fixed what it left open (seeds
 20261209, harness details, smoke-run record; `protocols/P3_PRE_RUN_NOTES.md`). Every new behavior
 is behind an environment variable whose default is the v1.4.0 behavior.
 
@@ -31,8 +85,8 @@ is behind an environment variable whose default is the v1.4.0 behavior.
   (`network/restart_gate_g10.py`), G9X multi-origin churn (`network/churn_gate_g9x.py`,
   `network/g9x_eval.py`), G7P populated-state scaling (`network/populated_scaling_g7p.py`), and the
   campaign driver `network/p3_campaign.py` (shuffled blocks, resumable, infra-fault-only retries).
-- **Campaign.** `results/network/distributed/p3/campaign_20261209T142452Z/` (840 repetitions, all
-  completed on the first attempt; E0's G9 part is in `results/network/distributed/g9/campaign_20261209T144237Z/`).
+- **Campaign.** `results/network/distributed/p3/campaign_20261209T142452Z/` (900 repetitions: E0 60
+  and E1-E4 840, all completed on the first attempt; count corrected in v1.5.1; E0's G9 part is in `results/network/distributed/g9/campaign_20261209T144237Z/`).
   Results note: `results/network/distributed/p3/P3_RESULTS.md`. Smoke runs (harness debugging
   only, never pooled): `results/network/distributed/p3/smoke/`.
 - **Results.** E0: every gate 30/30 and every timing inside its band. E1: the snapshot exchange,
@@ -77,6 +131,9 @@ between the two reached that peer neither in the snapshot nor live.
   (`python3 analysis/figure3_g7_scaling.py results/network/distributed/scaling_summary_g7_20260813T051346Z.json out`).
   `analysis/g9_final_state_time.py` computes the G9 final-state time of Table 4
   (`python3 analysis/g9_final_state_time.py results/network/distributed/g9/campaign_20261109T071843Z`).
+  These two commands name the runs and table numbers of that time. The paper now reports the
+  v1.4.0 re-runs (`scaling_summary_g7_20261129T205502Z.json`, its Table 7, and
+  `g9/campaign_20261129T204725Z`); see "Where each result in the paper comes from" under v1.5.1.
 
 ## v1.3.1 (2026-11-29): G5/G8 ping check corrected and re-run; frozen protocols added
 
@@ -125,7 +182,7 @@ used for any claim. `manifest.sha256` is regenerated (it had gone stale after th
 v1.2.1 README/CITATION edits).
 
 **G9 (new gate): update churn through a partition and heal.** Pre-specified
-and frozen before the code was written (protocol `protocols/G9_CHURN_PROTOCOL.md`). `network/churn_gate_g9.py` (one repetition),
+and frozen before execution (protocol `protocols/G9_CHURN_PROTOCOL.md`; wording corrected in v1.5.1). `network/churn_gate_g9.py` (one repetition),
 `network/run_g9_campaign.sh` (30 sequential repetitions), and
 `network/g9_campaign_summary.py`. Evidence: `results/network/distributed/g9/`
 (`smoke/`: three harness-debugging runs, not used for claims;
@@ -138,8 +195,8 @@ frozen, for that reason only. Catch-up after healing median 0.302 s (max
 (`make -C implementation build/libdaim_distributed.so`).
 
 **P1-1 (new campaign): G1 and G6 under netem link delay and loss.**
-Pre-specified and frozen before the code was written (protocol
-`protocols/P1_1_NETEM_PROTOCOL.md`). `network/netem_gate_p11.py`
+Pre-specified and frozen before execution (protocol
+`protocols/P1_1_NETEM_PROTOCOL.md`; wording corrected in v1.5.1). `network/netem_gate_p11.py`
 (one repetition: `tc`/netem on `lo` matching only peer-transport TCP ports
 16800-16807, then the unchanged `gate_g1` and `gate_g6`), `network/run_p11_campaign.sh`
 (30 blocks x 8 conditions, shuffled per block with seed 20260810+block, sequential,
@@ -288,8 +345,11 @@ Paper 1's artifact as an explicit baseline (`daim_bridge_controller.py`,
     — reused unmodified from Paper 1's artifact; `campaign_single_core.py`
     imports `run_trial` from `packetin_latency_breakdown.py` directly rather
     than reimplementing its nanosecond-precision Packet-In timing capture.
-- `analysis/` — `figure3_g7_scaling.py` (Figure 3 and Table 6) and
-  `g9_final_state_time.py` (G9 final-state time, Table 4).
+- `analysis/` — `figure3_g7_scaling.py` (G7 startup, the paper's Table 7),
+  `g9_final_state_time.py` (G9 final-state time, Table 4), the P3 scripts
+  `p3_e1_ablation.py`, `p3_e2_scaling.py`, `p3_e3_churn.py`,
+  `p3_e4_restart.py`, and `p3_e4_key_count.py` (Tables 6, 8, 11, and 12),
+  and `figure3_p3_scaling.py` (Figure 3).
 - `protocols/` — the pre-specified protocols with their freeze commits.
 - `environment/` — the Lima/QEMU VM manifest and provisioning script.
   `daim-lab-qemu.yaml` reflects the **final** allocation (6 vCPU/10 GiB) the
@@ -304,9 +364,9 @@ Paper 1's artifact as an explicit baseline (`daim_bridge_controller.py`,
   **SUPERSEDED / PRE-FIX** at the top and kept only as a historical
   record — they were never regenerated across the `v1.1.0`/`v1.2.0` fix
   rounds, so their numbers do not match the paper. **The paper's own
-  Tables 2–9 and Sections 6.2–6.7 are the current results**, drawn
-  directly from the latest timestamped files below, not from either
-  narrative report. Per-run `raw_events*.jsonl` (gzip-compressed above
+  tables and Section 6 are the current results**; the table "Where each
+  result in the paper comes from" under v1.5.1 names the file behind each
+  of them. Neither narrative report is used. Per-run `raw_events*.jsonl` (gzip-compressed above
   2 MB -- `gunzip` or `zcat` before use), `gate_results*.json`,
   `campaign_*.json`, `scaling_summary*.{json,csv}`, and `manifest_*.json`
   files with SHA-256 checksums of their companion outputs. Failed
@@ -332,14 +392,18 @@ Paper 1's artifact as an explicit baseline (`daim_bridge_controller.py`,
    cd network
    sudo env "PATH=$PATH" python3 distributed_prototype_gate.py --include-g8
    ```
-4. Run the statistical campaigns (30 repetitions each; the G7 sweep alone is
-   150 independent cluster bring-ups and can take on the order of an hour):
+4. Run the statistical campaigns. The commands that produced the paper's
+   runs are (from `network/`):
    ```sh
-   sudo env "PATH=$PATH" python3 campaign_distributed.py
+   ./run_p21_postfix.sh            # v1.4.0 re-run: G1-G6 and G8, G9, G7, netem
    sudo env "PATH=$PATH" python3 gate_no_exchange.py --repetitions 30
-   sudo env "PATH=$PATH" python3 campaign_single_core.py
-   sudo env "PATH=$PATH" python3 scaling_prototype_gate.py --repetitions 30
+   sudo env "PATH=$PATH" nice -n 10 python3 p3_campaign.py --out <dir>   # P3: E0-E4, 900 repetitions
    ```
+   The single-Core baseline uses the corrected instrument (see "Single-Core
+   baseline" below). `campaign_single_core.py` is the superseded first
+   measurement and is not used for any claim. The table "Where each result
+   in the paper comes from" under v1.5.1 gives the analysis command for each
+   table.
    Each writes its own timestamped raw-evidence/manifest triple under
    `results/network/distributed/` (or wherever `RESULTS_DIR` resolves to
    when run from a fresh checkout -- see each script's `RESULTS_DIR`
@@ -347,7 +411,7 @@ Paper 1's artifact as an explicit baseline (`daim_bridge_controller.py`,
 
 ## Single-Core baseline
 
-The single-Core baseline (Table 7, Section 6.5 of the paper) reuses Paper 1's
+The single-Core baseline (Table 9, Section 6.5 of the paper) reuses Paper 1's
 `daim_core_bridge.py` unmodified and, since v1.3.0, is measured with Paper 1's
 corrected Packet-In instrument (`s56_corrected_*`, see v1.3.0 above). The earlier
 measurement with `packetin_latency_breakdown.py` is retained as a superseded

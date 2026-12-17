@@ -1,6 +1,6 @@
 # Pre-specified protocols
 
-The protocol files are reproduced byte for byte from the author's manuscript repository at the commit that froze it, before its harness code was written and before execution. The manuscript repository is private; the commit identifiers and times below are the freeze record.
+The protocol files are reproduced byte for byte from the author's manuscript repository at the commit that froze it, before execution. Each freeze commit precedes the commits of the harness code; the history does not show when that code was written (wording corrected in v1.5.1). The manuscript repository is private; the commit identifiers and times below are the freeze record.
 
 | File | Freeze commit | Time (UTC+3) |
 |---|---|---|

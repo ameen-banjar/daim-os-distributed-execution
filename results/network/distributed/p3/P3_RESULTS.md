@@ -16,7 +16,9 @@ predictions are retained and will be reported in the paper.
   `results/network/distributed/g9/campaign_20261209T144237Z`, the default G9 location.
 - VM `daim-lab-qemu`, kernel 6.8.0-142-generic, one timed cluster at a time, `nice 10`.
 - Start 14:24:52 UTC, end 19:33:00 UTC (5 h 08 min). Order E0 → E1 → E4 → E3 → E2, as frozen.
-- 840 repetitions in total (E0 60, E1 180, E4 60, E3 150, E2 450). Every repetition exited with
+- 900 repetitions in total: E0 60, and 840 for E1-E4 (E1 180, E4 60, E3 150, E2 450). E1 has six
+  arms of 30, because A1 ran twice, once for G6K and once for G9 (corrected in v1.5.1; the first
+  version of this note said "840 repetitions in total"). Every repetition exited with
   code 0. There were **no infrastructure faults and no retries**; the campaign holds no
   `infra_faults.jsonl`.
 - Analysis scripts (artifact repository, `analysis/`): `g9_final_state_time.py` (existing),
@@ -128,6 +130,26 @@ and 3 to node 4 often carried nothing during the block and stayed "connected". T
   record as `new`, so it ended on the post-restart record, while nodes 1 and 3 kept the pre-restart
   record, which has the higher sequence.
   The nodes disagreed at the deadline. Nothing in v1.5.0 repairs this until some later reconnect.
+
+**Origin 2's other pre-restart keys (added in v1.5.1).** The frozen predictions concern key X only.
+Before the kill, h2 also sends 20 frames with distinct source MACs `02:d1:*`, which node 2 learns.
+`analysis/p3_e4_key_count.py` counts, in each node's last table dump, the origin-2 records with
+these MACs:
+
+| Mode | Node 1 | Node 2 (restarted origin) | Node 3 | Node 4 |
+|---|---|---|---|---|
+| R0 | 20/20 in 30/30 | 0/20 in 30/30 | 20/20 in 30/30 | 20/20 in 15, **0/20 in 15** |
+| R1 | 20/20 in 30/30 | 0/20 in 30/30 | 20/20 in 30/30 | 20/20 in 18, **0/20 in 12** |
+
+So node 4 missed all 20 keys in 27 of the 60 repetitions, for the same reason as above: the idle
+links from nodes 1 and 3 were never declared broken, so node 4 received no snapshot from them.
+Moreover, the restarted origin held none of its own 20 earlier keys in 60/60. Its table is not
+kept across a restart, and it rejects a record that names itself as origin (`invalid`), so the
+copies that nodes 1 and 3 send back are not re-adopted. This is the designed behavior, not a
+harness fault. It differs from OSPF, where a router that receives a newer copy of its own LSA
+re-originates it (RFC 2328, Section 13.4). Thus, after a restart, the receivers can hold records
+that their origin no longer has. The latest-state result of G6 and G9 holds for keys whose origin
+stayed up and sent during the partition; it does not extend to this case.
 
 So R0 shows a worse outcome than the frozen prediction expected. Without the epoch file, nodes 1
 and 3 keep the older pre-restart record (30/30), as predicted. Also, a node that missed
